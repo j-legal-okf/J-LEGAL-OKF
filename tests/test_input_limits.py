@@ -202,6 +202,18 @@ def test_reader_closes_descriptor_on_failures(tmp_path, monkeypatch, failure):
     def fail(*args, **kwargs):
         raise OSError("synthetic failure")
 
+    # limits.os is the process-wide os module, so pytest's own output capture
+    # can call fstat/fdopen while the patch is active. Fail only the calls made
+    # on a descriptor the reader under test opened.
+    real = {"fstat": real_fstat, "fdopen": real_fdopen}
+
+    def fail_own(name):
+        def call(descriptor, *args, **kwargs):
+            if descriptor in opened:
+                fail()
+            return real[name](descriptor, *args, **kwargs)
+        return call
+
     class FailingReader:
         def __init__(self, *args, **kwargs):
             self.file = real_fdopen(*args, **kwargs)
@@ -213,7 +225,7 @@ def test_reader_closes_descriptor_on_failures(tmp_path, monkeypatch, failure):
 
     monkeypatch.setattr(limits.os, "open", open_fd)
     if failure in {"fstat", "fdopen"}:
-        monkeypatch.setattr(limits.os, failure, fail)
+        monkeypatch.setattr(limits.os, failure, fail_own(failure))
     elif failure == "read":
         monkeypatch.setattr(limits.os, "fdopen", FailingReader)
     expected = {"oversize": "TOO_LARGE", "empty": "EMPTY"}.get(failure, "UNAVAILABLE")
