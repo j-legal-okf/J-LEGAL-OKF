@@ -67,7 +67,8 @@ def _ended(identity):
     try:
         with open(f"/proc/{pid}/stat", encoding="ascii") as handle:
             fields = handle.read().rsplit(")", 1)[1].split()
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
+        # Gone before open, or reaped between open and read (ESRCH on read).
         return True
     return fields[0] == "Z" or fields[19] != start
 
