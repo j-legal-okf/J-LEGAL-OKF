@@ -13,8 +13,10 @@ from . import __version__
 from .egov import admit_egov_xml, egov_xml_adapter, fetch_egov_xml, write_acquisition_receipt
 from .errors import AdapterError, JLegalError, ValidationError
 from .input_limits import load_json_option, load_mapping_option
+from .isolated import compile_isolated, export_isolated
 from .legal_okf import LegalOKFError, export_okf, validate_okf
 from .pipeline import JLEGAL_PROFILE, _egov_acquisition, compile_corpus, read_crosswalk, read_jsonl, verify_manifest
+from .resources import ResourceLimits
 from .validation import validate_corpus
 
 # Two version systems, surfaced together because the moment a user reaches
@@ -23,6 +25,58 @@ from .validation import validate_corpus
 # profile version (the on-wire contract it implements). See README.md
 # "Versioning" for the full set of version systems this project tracks.
 _VERSION_TEXT = f"jlegal-okf {__version__} (profile {JLEGAL_PROFILE})"
+
+_LEGACY_LONG_OPTIONS = {
+    "compile": (
+        "--input", "--adapter", "--mapping", "--acquisition", "--law-id",
+        "--out-dir", "--corpus-id", "--rights", "--converted-at",
+    ),
+    "export-okf": ("--corpus", "--manifest", "--out-dir", "--source"),
+}
+
+
+def _expand_legacy_options(argv: list[str], parser: argparse.ArgumentParser) -> list[str]:
+    """Keep legacy abbreviations unambiguous when new options share a prefix."""
+    expanded = list(argv)
+    if not argv or argv[0] not in _LEGACY_LONG_OPTIONS:
+        return expanded
+    subparsers = next(action for action in parser._actions if isinstance(action, argparse._SubParsersAction))
+    current_options = subparsers.choices[argv[0]]._option_string_actions
+    legacy_options = _LEGACY_LONG_OPTIONS[argv[0]]
+    for index, token in enumerate(argv[1:], start=1):
+        if token == "--":
+            break
+        if not token.startswith("--"):
+            continue
+        name, separator, value = token.partition("=")
+        if name in current_options:
+            continue
+        matches = [option for option in legacy_options if option.startswith(name)]
+        if len(matches) == 1:
+            expanded[index] = matches[0] + separator + value
+    return expanded
+
+
+def _add_isolated_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--isolated", action="store_true", help="Run in a resource-limited child process; not a sandbox.")
+    parser.add_argument("--cpu-seconds", type=int, default=None, help="CPU time limit in seconds with --isolated (default: 60).")
+    parser.add_argument("--wall-seconds", type=float, default=None, help="Wall-clock time limit in seconds with --isolated (default: 120).")
+    parser.add_argument("--address-space-bytes", type=int, default=None, help="Address-space limit in bytes with --isolated, not an RSS limit (default: 1073741824, 1 GiB).")
+
+
+def _isolated_limits(args) -> ResourceLimits | None:
+    options = {name: getattr(args, name) for name in ("cpu_seconds", "wall_seconds", "address_space_bytes")
+               if getattr(args, name) is not None}
+    if not args.isolated:
+        if options:
+            raise ValidationError("ISOLATED_OPTIONS_REQUIRE_ISOLATED")
+        return None
+    try:
+        return ResourceLimits(**options)
+    except JLegalError as exc:
+        if str(exc) == "ISOLATED_LIMITS_INVALID":
+            raise ValidationError("ISOLATED_LIMITS_INVALID") from None
+        raise
 
 
 def _mapping(value: str | None):
@@ -99,6 +153,7 @@ def _validate_source(args) -> int:
 
 
 def _compile(args) -> int:
+    limits = _isolated_limits(args)
     if bool(args.input) == bool(args.input_positional):
         raise ValidationError("COMPILE_INPUT_EXACTLY_ONE")
     mapping, mapping_path = _mapping(args.mapping)
@@ -107,7 +162,10 @@ def _compile(args) -> int:
             raise ValidationError("COMPILE_LAW_ID_EGOV_ONLY")
         mapping = {"law_id": args.law_id}
     input_path = args.input or args.input_positional
-    result = compile_corpus(input_path, adapter=args.adapter, out_dir=args.out_dir, corpus_id=args.corpus_id or args.law_id or Path(input_path).stem, mapping=mapping, mapping_path=mapping_path, acquisition=_acquisition(args.acquisition), rights=_rights(args.rights), converted_at=args.converted_at)
+    if limits is None:
+        result = compile_corpus(input_path, adapter=args.adapter, out_dir=args.out_dir, corpus_id=args.corpus_id or args.law_id or Path(input_path).stem, mapping=mapping, mapping_path=mapping_path, acquisition=_acquisition(args.acquisition), rights=_rights(args.rights), converted_at=args.converted_at)
+    else:
+        result = compile_isolated(input_path, adapter=args.adapter, out_dir=args.out_dir, corpus_id=args.corpus_id or args.law_id or Path(input_path).stem, mapping=mapping, mapping_path=mapping_path, acquisition=_acquisition(args.acquisition), rights=_rights(args.rights), converted_at=args.converted_at, limits=limits)
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
     return 0
 
@@ -134,7 +192,11 @@ def _fetch(args) -> int:
 
 
 def _export_okf(args) -> int:
-    print(json.dumps(export_okf(args.corpus, args.manifest, args.out_dir, source=args.source), ensure_ascii=False, sort_keys=True))
+    limits = _isolated_limits(args)
+    if limits is None:
+        print(json.dumps(export_okf(args.corpus, args.manifest, args.out_dir, source=args.source), ensure_ascii=False, sort_keys=True))
+    else:
+        print(json.dumps(export_isolated(args.corpus, args.manifest, args.out_dir, source=args.source, limits=limits), ensure_ascii=False, sort_keys=True))
     return 0
 
 
@@ -149,9 +211,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     item = sub.add_parser("validate-source", help="Admit a saved e-Gov XML source before compilation."); item.add_argument("input"); item.add_argument("--law-id"); item.add_argument("--acquisition", help="Optional e-Gov fetch receipt JSON to verify."); item.add_argument("--report", help="Create a deterministic admission report; refuses to overwrite."); item.set_defaults(func=_validate_source)
     item = sub.add_parser("compile"); item.add_argument("input_positional", nargs="?"); item.add_argument("--input"); item.add_argument("--adapter", choices=("json", "xml", "html", "egov_xml")); item.add_argument("--mapping"); item.add_argument("--acquisition", help="Fetch receipt JSON written by jlegal fetch --receipt-out."); item.add_argument("--law-id"); item.add_argument("--out-dir", required=True); item.add_argument("--corpus-id"); item.add_argument("--rights", help="JSON file asserting source_license, bundle_license, redistribution_allowed, and commercial_use_allowed. Recorded verbatim; never inferred. Omit it and the manifest records no rights area at all."); item.add_argument("--converted-at", help="Fixed canonical UTC conversion time (YYYY-MM-DDTHH:MM:SSZ) for reproducible artifacts."); item.set_defaults(func=_compile)
+    _add_isolated_options(item)
     item = sub.add_parser("validate"); item.add_argument("--corpus", required=True); item.add_argument("--manifest", required=True); item.add_argument("--crosswalk"); item.add_argument("--verify-inputs", action="store_true"); item.add_argument("--source", help="Source file to replay against when --verify-inputs is set; required in that case."); item.add_argument("--diagnostics-json", action="store_true", help="Print the full diagnostic list (code, subject, detail, layer) as a JSON array instead of the default {valid, nodes} summary; exits 2 if any diagnostics were found."); item.set_defaults(func=_validate)
     item = sub.add_parser("fetch"); item.add_argument("law_id"); item.add_argument("--as-of"); item.add_argument("--output", required=True); item.add_argument("--receipt-out", help="Write a separate acquisition receipt JSON for compile --acquisition."); item.add_argument("--timeout", type=float, default=30.0); item.add_argument("--force", action="store_true"); item.set_defaults(func=_fetch)
     item = sub.add_parser("export-okf"); item.add_argument("--corpus", required=True); item.add_argument("--manifest", required=True); item.add_argument("--out-dir", required=True); item.add_argument("--source", help="Local copy of the compiled source file; embedded into the bundle as references/source.xml. Required for a single-source corpus."); item.set_defaults(func=_export_okf)
+    _add_isolated_options(item)
     item = sub.add_parser("validate-okf"); item.add_argument("bundle"); item.add_argument("--verify-source", action="store_true", help="Re-convert the bundle's embedded references/source.xml and byte-compare it against canonical/corpus.jsonl, crosswalk.jsonl, and projection.jsonl."); item.set_defaults(func=_validate_okf)
     return parser
 
@@ -168,5 +232,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _main(argv: list[str] | None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(_expand_legacy_options(sys.argv[1:] if argv is None else argv, parser))
     return args.func(args)

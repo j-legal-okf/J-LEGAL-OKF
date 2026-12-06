@@ -341,8 +341,21 @@ These are bounded cleanup and consistency checks, not crash-durability or
 hostile-filesystem guarantees. OS deletion denial, repeated interrupts,
 `SIGKILL` and power loss can leave a stage. Concurrent creation of an empty
 destination directory can still be overwritten by the replacement rename.
-Concurrent no-replace publication and hard CPU/memory/time limits remain
-separate work; see the [security policy](../SECURITY.md#output-publication-and-interruption).
+These limits apply to the ordinary commands and APIs.
+
+The opt-in `--isolated` mode of `jlegal compile` and `jlegal export-okf`
+(`compile_isolated` / `export_isolated`, `src/jlegal_okf/isolated.py`) runs the
+same generation and validation in a child process under per-process CPU,
+virtual address-space and wall-clock limits, then publishes with a no-replace
+rename that refuses a concurrently created destination, including an empty
+directory. Accepted output bytes equal the ordinary path's. Failures carry only
+fixed `ISOLATED_*` / `PUBLICATION_*` codes, so an input refused by the ordinary
+command with exit 2 is reported as `ISOLATED_INPUT_REFUSED` with exit 3. It is
+not a sandbox: there is no network isolation, RSS limit or aggregate limit across
+descendants, and it requires Linux with a filesystem that accepts
+`RENAME_NOREPLACE`, refusing elsewhere instead of falling back. Tests are in
+`tests/test_isolated.py` and `tests/test_cli_isolated.py`; see the
+[security policy](../SECURITY.md#isolated-compilation-and-export).
 
 ## Scope: LLM audition is not part of v0.1
 
