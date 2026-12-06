@@ -106,8 +106,9 @@ These implementation boundaries do not provide process isolation, hard CPU,
 address-space or wall-clock limits, or a transaction covering every generated
 output. Parser/encoder internals can allocate temporary objects; caller-owned
 API graphs already occupy memory. Artifact readers in general are outside
-these compile-input limits. Process resource isolation remains separate work;
-the publication checks below cover compilation and OKF export only.
+these compile-input limits. The opt-in `--isolated` mode described below adds
+per-process CPU, address-space and wall-clock limits to compilation and OKF
+export only; the publication checks below also cover those two operations only.
 
 ### Output publication and interruption
 
@@ -137,8 +138,39 @@ no success response.
 Cleanup and crash durability are not guaranteed when the OS refuses removal,
 during repeated interrupts, after `SIGKILL` or power loss, or on a hostile
 filesystem. The existing replacement rename can still overwrite a concurrently
-created empty destination directory. These checks do not provide concurrent
-no-replace publication or hard process resource limits.
+created empty destination directory. Without `--isolated`, these checks do not
+provide concurrent no-replace publication or hard process resource limits.
+
+### Isolated compilation and export
+
+`jlegal compile --isolated` and `jlegal export-okf --isolated` (Python:
+`compile_isolated`, `export_isolated` in `jlegal_okf.isolated`) run the same
+generation and pre-publication validation in a child process with hard limits:
+by default 60 seconds of CPU, 120 seconds of elapsed time and 1 GiB of virtual
+address space, adjustable with `--cpu-seconds`, `--wall-seconds` and
+`--address-space-bytes`. The child starts with a fixed minimal environment
+instead of inheriting the caller's. The parent publishes the product with
+`renameat2(RENAME_NOREPLACE)`, so a destination that appears concurrently,
+including an empty directory, is refused instead of replaced. Accepted output
+bytes equal those of the ordinary command.
+
+Failures are reported only with fixed `ISOLATED_*` or `PUBLICATION_*` codes,
+without forwarding the child's exception text, paths or source content. As a
+result, an input that the ordinary command rejects with a specific diagnostic
+and exit 2 is reported as `ISOLATED_INPUT_REFUSED` with exit 3. Resource options
+without `--isolated`, and invalid limit values, exit 2 with
+`ISOLATED_OPTIONS_REQUIRE_ISOLATED` or `ISOLATED_LIMITS_INVALID` before any
+output is created.
+
+This mode is not a sandbox. It runs trusted converter code and provides no
+network isolation, no RSS limit and no aggregate limit across descendant
+processes; the address-space limit bounds virtual memory, not resident memory.
+Python startup and the parent's small option checks run outside the limits.
+It requires Linux and a filesystem that accepts `RENAME_NOREPLACE`; elsewhere it
+refuses with `ISOLATED_UNSUPPORTED` or `PUBLICATION_UNSUPPORTED` rather than
+falling back to a replacing rename. `SIGKILL` of the parent, power loss and a
+hostile replacement of the output's parent directory remain outside its
+guarantees.
 
 Reports of concrete exploitable behavior are in scope.
 

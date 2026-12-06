@@ -20,6 +20,21 @@ remain unchanged historical evidence.
 
 ### Added
 
+- `jlegal compile --isolated` and `jlegal export-okf --isolated`, with the
+  Python APIs `compile_isolated` / `export_isolated`: the same generation and
+  validation run in a child process limited to 60 s CPU, 120 s elapsed time and
+  1 GiB virtual address space by default (`--cpu-seconds`, `--wall-seconds`,
+  `--address-space-bytes`), and the result is published with
+  `renameat2(RENAME_NOREPLACE)`, refusing rather than replacing a concurrently
+  created destination. Accepted output bytes equal the ordinary path's.
+  Failures carry only fixed `ISOLATED_*` / `PUBLICATION_*` codes; an input the
+  ordinary command rejects with exit 2 becomes `ISOLATED_INPUT_REFUSED` with
+  exit 3. Resource options without `--isolated` and invalid limits exit 2
+  (`ISOLATED_OPTIONS_REQUIRE_ISOLATED`, `ISOLATED_LIMITS_INVALID`). Linux only;
+  not a sandbox (no network isolation, RSS or aggregate descendant limit).
+  Commands and APIs without `--isolated` are unchanged. See the
+  [security policy](SECURITY.md#isolated-compilation-and-export).
+
 - Shared structured-input limits: source JSON at 64 MiB / depth 128 /
   250,000 structural tokens; mapping YAML/JSON and acquisition/rights JSON
   options at 1 MiB / depth 32 / 10,000 tokens, plus a 1 MiB canonical option
