@@ -17,7 +17,7 @@ from jlegal_okf import _isolated_worker as worker
 from jlegal_okf import isolated, legal_okf, pipeline, publication, resources
 from jlegal_okf.adapters import default_registry
 from jlegal_okf.errors import JLegalError
-from jlegal_okf.relations_index import RULESET
+from jlegal_okf.relations_index import RULESET, RULESET_PROVISIONAL
 from jlegal_okf.resources import ResourceLimits
 
 
@@ -76,7 +76,8 @@ def _success(operation="compile"):
     data = {"nodes": 2}
     if operation == "export":
         data.update(corpus_sha256="a" * 64, profile=legal_okf.PROFILE,
-                    relations={"ruleset": RULESET, "definitions": 1, "resolved": 2,
+                    relations={"ruleset": RULESET, "ruleset_provisional": RULESET_PROVISIONAL,
+                               "definitions": 1, "resolved": 2,
                                "external": 3, "unresolved": 4})
     return {"schema": "jlegal-isolated-result/v1", "operation": operation, "status": "ok", "data": data}
 
@@ -553,6 +554,7 @@ def test_invalid_relation_counts_never_publish(tmp_path, monkeypatch, field, val
 
 @pytest.mark.parametrize("kind", [
     "missing-relations", "extra-data", "null", "array", "missing-ruleset", "wrong-ruleset",
+    "missing-ruleset_provisional", "non-bool-provisional", "wrong-provisional",
     "missing-definitions", "missing-resolved", "missing-external", "missing-unresolved", "extra-key",
 ])
 def test_invalid_relations_shape_never_publishes(tmp_path, monkeypatch, kind):
@@ -568,6 +570,10 @@ def test_invalid_relations_shape_never_publishes(tmp_path, monkeypatch, kind):
         del relations[kind.removeprefix("missing-")]
     elif kind == "wrong-ruleset":
         relations["ruleset"] = "unknown"
+    elif kind == "non-bool-provisional":
+        relations["ruleset_provisional"] = int(RULESET_PROVISIONAL)
+    elif kind == "wrong-provisional":
+        relations["ruleset_provisional"] = not RULESET_PROVISIONAL
     else:
         relations["extra"] = 0
     publications = []
@@ -983,7 +989,8 @@ def worker_converters(monkeypatch):
         calls.append(("export", arguments))
         return {"nodes": 2, "corpus_sha256": "a" * 64,
                 "profile": legal_okf.PROFILE,
-                "relations": {"ruleset": RULESET, "definitions": 1, "resolved": 2,
+                "relations": {"ruleset": RULESET, "ruleset_provisional": RULESET_PROVISIONAL,
+                              "definitions": 1, "resolved": 2,
                               "external": 3, "unresolved": 4},
                 "out_dir": str(arguments["out_dir"]),
                 "okf": str(arguments["out_dir"] / "okf.jsonl"),

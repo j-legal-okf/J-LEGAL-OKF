@@ -28,7 +28,8 @@ RIGHTS = {
     "source_license": "Public Data License 1.0", "bundle_license": "Apache-2.0",
     "redistribution_allowed": True, "commercial_use_allowed": None,
 }
-COUNTS = {"ruleset": "1-dev", "definitions": 3, "resolved": 2, "external": 3, "unresolved": 3}
+COUNTS = {"ruleset": "1-dev", "ruleset_provisional": True,
+          "definitions": 3, "resolved": 2, "external": 3, "unresolved": 3}
 LAW_XML = """<Law LawType="Act"><LawNum>令和元年法律第一号</LawNum><LawBody>
 <LawTitle>甲法</LawTitle><MainProvision><Chapter Num="1"><ChapterTitle>第一章</ChapterTitle>
 <Article Num="1"><ArticleTitle>第一条</ArticleTitle><Paragraph Num="1"><ParagraphNum>１</ParagraphNum>
@@ -107,6 +108,7 @@ def _error(code, action):
 def _counts(document):
     return {
         "ruleset": document["ruleset"],
+        "ruleset_provisional": True,
         "definitions": len(document["definitions"]),
         **{status: sum(row["status"] == status for row in document["references"])
            for status in ("resolved", "external", "unresolved")},
@@ -125,15 +127,19 @@ def test_bundle_contains_exact_canonical_relations_and_counts(tmp_path, compiled
     )
     assert document == expected
     assert raw == relations_bytes(expected) == canonical_json(expected) + b"\n"
+    assert "ruleset_provisional" not in document
     assert len(document["diagnostics"]) == 1
     counts = _counts(document)
     assert counts == COUNTS
-    assert validate_okf(bundle)["relations"] == counts
+    validated_counts = validate_okf(bundle)["relations"]
+    assert validated_counts == counts
+    assert validated_counts["ruleset_provisional"] is True
     assert validate_okf(bundle, verify_source=True)["relations"] == counts
     second_root = tmp_path / "second"
     second_source, second_artifacts = _compile(second_root)
     second = _export(second_root, second_source, second_artifacts)
     assert second["relations"] == counts
+    assert second["relations"]["ruleset_provisional"] is True
     assert _bytes(bundle) == _bytes(Path(second["bundle"]))
     manifest = _json(bundle / "manifest.json")
     assert {"path": "derived/relations.json", "sha256": hashlib.sha256(raw).hexdigest()} in manifest["files"]

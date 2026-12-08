@@ -19,6 +19,7 @@ import yaml
 
 
 PROFILE = "J-LEGAL-OKF/0.4.0-draft"
+RELATIONS_RULESET = "1-dev"
 NAMESPACE = uuid.UUID("9b7b7100-8305-5e41-b8d4-e541ce517491")
 LAYERS = ("okf_format", "profile", "jori_byte_regression")
 LIMIT = 16 * 1024 * 1024
@@ -171,6 +172,158 @@ def _source_payload_matches(body: str, node: dict) -> bool:
     return body == "# " + title + "\n\n## Source text\n\n" + begin + node["text"] + end + "\n"
 
 
+_RELATION_NODE_KEYS = {"law_id", "node_id", "version_id", "locator"}
+
+
+def _relations_shape(document: object) -> None:
+    """Check the relations index contract independently of extraction."""
+    def require(condition: bool) -> None:
+        _require(condition, "RELATIONS_SHAPE")
+
+    def keys(value: object, expected: set[str]) -> bool:
+        return type(value) is dict and set(value) == expected
+
+    def text(value: object) -> bool:
+        return type(value) is str and bool(value)
+
+    def index(value: object) -> bool:
+        return type(value) is int and value >= 0
+
+    def path(value: object) -> bool:
+        return type(value) is list and bool(value) and all(index(i) for i in value)
+
+    def sha256(value: object) -> bool:
+        return type(value) is str and SHA.fullmatch(value) is not None
+
+    def node(value: object, *, target: bool = False) -> None:
+        if target and type(value) is dict and "passages" in value:
+            require(keys(value, _RELATION_NODE_KEYS | {"passages"}))
+            passages = value["passages"]
+            require(type(passages) is list and bool(passages) and all(path(p) for p in passages))
+            require(len({tuple(p) for p in passages}) == len(passages))
+        else:
+            require(keys(value, _RELATION_NODE_KEYS))
+        require(all(text(value[key]) for key in _RELATION_NODE_KEYS))
+
+    def evidence_key(record: dict, field: str) -> tuple:
+        evidence = record["evidence"]
+        if field == "diagnostics":
+            require(keys(evidence, {"path"}) and path(evidence["path"]))
+            return tuple(evidence["path"]), record["rule_id"], record["reason"]
+        require(keys(evidence, {"path", "start", "end"}) and path(evidence["path"]))
+        start, end = evidence["start"], evidence["end"]
+        require(index(start) and index(end) and start < end)
+        span = record["defined_term" if field == "definitions" else "surface"]
+        require(text(span) and len(span) == end - start)
+        return tuple(evidence["path"]), start, end, record["rule_id"]
+
+    def citation(value: object, rule: str, start: int) -> None:
+        fields = {"law_title", "title_start", "title_end", "article", "branch"}
+        if rule == "X2":
+            fields |= {"end_article", "end_branch"}
+        require(keys(value, fields))
+        title, left, right = value["law_title"], value["title_start"], value["title_end"]
+        require(index(left) and index(right) and left < right <= start)
+        require(text(title) and len(title) == right - left)
+
+        def article_number(number: object) -> bool:
+            return type(number) is int and 1 <= number <= 9999
+
+        for prefix in ("", "end_") if rule == "X2" else ("",):
+            branch = value[prefix + "branch"]
+            require(article_number(value[prefix + "article"]))
+            require(type(branch) is list and all(article_number(part) for part in branch))
+
+    def reference(record: dict, needed: set[str]) -> None:
+        status = record.get("status")
+        require(status in ("resolved", "unresolved", "external"))
+        extra = {"resolved": "targets", "unresolved": "reason", "external": "citation"}[status]
+        require(keys(record, needed | {"surface", "status", extra}))
+        rule = record["rule_id"]
+        if status == "resolved":
+            require(rule in ("R1", "R2", "R3"))
+            targets = record["targets"]
+            require(type(targets) is list and bool(targets))
+            for target in targets:
+                node(target, target=True)
+            require(len({target["node_id"] for target in targets}) == len(targets))
+        elif status == "unresolved":
+            require(rule in ("R1", "R2", "R3", "U1", "U2"))
+            require(record["reason"] in (
+                "NO_TARGET", "AMBIGUOUS_TARGET", "INACTIVE_TARGET", "RELATIVE_NOT_CONTIGUOUS",
+                "PASSAGE_UNAVAILABLE", "SCOPE_UNCERTAIN", "UNSUPPORTED_FORM", "LAW_TYPE_MISMATCH",
+            ))
+        else:
+            require(rule in ("X1", "X2"))
+            citation(record["citation"], rule, record["evidence"]["start"])
+
+    arrays = ("definitions", "references", "diagnostics")
+    digests = ("source_sha256", "corpus_sha256")
+    require(keys(document, {"schema", "ruleset", *digests, *arrays}))
+    require(all(sha256(document[field]) for field in digests))
+    common = {"rule_id", "source", "evidence"}
+    for field in arrays:
+        require(type(document[field]) is list)
+        previous = None
+        for record in document[field]:
+            require(type(record) is dict)
+            if field == "definitions":
+                require(keys(record, common | {"defined_term"}) and record["rule_id"] in ("D1", "D2"))
+            elif field == "diagnostics":
+                require(keys(record, common | {"reason"}) and record["rule_id"] == "D1")
+                require(record["reason"] in ("COLUMN_SHAPE", "MIXED_TERM", "EMPTY_TERM"))
+            else:
+                # Evidence and surface must be valid before using the citation's offsets.
+                require(common | {"surface"} <= record.keys())
+            order = evidence_key(record, field)
+            if field == "references":
+                reference(record, common)
+            node(record["source"])
+            require(previous is None or previous < order)
+            previous = order
+
+
+def _check_relations(path: Path | None, nodes: list[dict], source_sha: str, corpus_sha: str) -> list[str]:
+    if path is None:
+        return ["RELATIONS_MISSING"]
+    raw = _bytes(path)
+    try:
+        document = _parse(raw.decode("utf-8"))
+        if raw != _canonical(document) + b"\n":
+            return ["RELATIONS_BYTES"]
+    except (ValueError, RecursionError):
+        return ["RELATIONS_BYTES"]
+
+    versions = {"schema": "jlegal-relations/v1", "ruleset": RELATIONS_RULESET}
+    if type(document) is dict and any(document.get(key, value) != value for key, value in versions.items()):
+        return ["RELATIONS_VERSION"]
+    try:
+        _relations_shape(document)
+    except ValueError as exc:
+        return [str(exc)]
+
+    errors = []
+    if document["source_sha256"] != source_sha:
+        errors.append("RELATIONS_SOURCE_DIGEST")
+    if document["corpus_sha256"] != corpus_sha:
+        errors.append("RELATIONS_CORPUS_DIGEST")
+    by_id = {node["node_id"]: node for node in nodes}
+    law_ids = {node["law_id"] for node in nodes}
+
+    def bound(node: dict) -> bool:
+        original = by_id.get(node["node_id"])
+        return (
+            law_ids == {node["law_id"]} and original is not None
+            and all(node[key] == original.get(key) for key in _RELATION_NODE_KEYS)
+        )
+
+    for field in ("definitions", "references", "diagnostics"):
+        for record in document[field]:
+            if not bound(record["source"]) or any(not bound(node) for node in record.get("targets", [])):
+                return [*errors, "RELATIONS_BINDING"]
+    return errors
+
+
 def _profile(bundle: Path, expected: dict, case: dict) -> tuple[list[str], dict[str, dict]]:
     errors = []
 
@@ -179,15 +332,18 @@ def _profile(bundle: Path, expected: dict, case: dict) -> tuple[list[str], dict[
             errors.append(code)
 
     files = _tree(bundle)
+    relations_path = files.get("derived/relations.json")
     required = {"canonical/corpus.jsonl", "canonical/manifest.json", "canonical/crosswalk.jsonl", "canonical/projection.jsonl", "references/source.xml", "manifest.json"}
     if not required <= files.keys():
-        return ["PROFILE_FILES"], {}
+        return ["PROFILE_FILES"] + (["RELATIONS_MISSING"] if relations_path is None else []), {}
     nodes = _records(files["canonical/corpus.jsonl"])
     by_locator = {n["locator"]: n for n in nodes}
     check(len(by_locator) == len(nodes) == len(expected["nodes"]), "NODE_SET")
     check(set(by_locator) == {e["locator"] for e in expected["nodes"]}, "NODE_SET")
     check(len({n["node_id"] for n in nodes}) == len(nodes), "NODE_ID_DUPLICATE")
     source_hash = case["source_sha256"]
+    corpus_hash = _sha(_bytes(files["canonical/corpus.jsonl"]))
+    errors.extend(_check_relations(relations_path, nodes, source_hash, corpus_hash))
     check(_sha(_bytes(files["references/source.xml"])) == source_hash, "SOURCE_BYTES")
     law_id = _identity("law_", {"jurisdiction": _norm(expected["jurisdiction"], True), "authority": _norm(expected["authority"], True), "key_kind": "source_law", "key": expected["source_law_key"]})
     source = {"uri": "jlegal:source:sha256:" + source_hash, "sha256": source_hash, "source_key": case["official_law_id"], "adapter": "egov_xml", "page": None, "byte_start": None, "byte_end": None}
@@ -284,16 +440,19 @@ def _profile(bundle: Path, expected: dict, case: dict) -> tuple[list[str], dict[
     check(acquisition.get("official_law_id") == case["official_law_id"] and acquisition.get("sha256") == source_hash, "ACQUISITION_IDENTITY")
     check(acquisition.get("source_url") is None and acquisition.get("retrieved_at") is None, "ACQUISITION_INVENTED")
     for stem in ("corpus", "crosswalk", "projection"):
-        check(manifest.get(stem + "_sha256") == _sha(_bytes(files["canonical/" + stem + ".jsonl"])), "CANONICAL_DIGEST")
+        actual = corpus_hash if stem == "corpus" else _sha(_bytes(files["canonical/" + stem + ".jsonl"]))
+        check(manifest.get(stem + "_sha256") == actual, "CANONICAL_DIGEST")
 
     bm = _json(files["manifest.json"])
     check(bm.get("profile") == PROFILE and bm.get("schema") == "jlegal-okf-bundle/v3" and "rights" not in bm, "BUNDLE_SCHEMA")
     entries = bm.get("files", [])
     check(len({v["path"] for v in entries}) == len(entries) and {v["path"] for v in entries} == set(files) - {"manifest.json"}, "BUNDLE_FILE_SET")
     for entry in entries:
+        if entry["path"] == "derived/relations.json" and relations_path is None:
+            continue
         path = _relative(bundle, entry["path"])
         check(entry["sha256"] == _sha(_bytes(path)), "BUNDLE_SOURCE_DIGEST" if entry["path"] == "references/source.xml" else "BUNDLE_DIGEST")
-    check(bm.get("canonical_corpus_sha256") == _sha(_bytes(files["canonical/corpus.jsonl"])) and bm.get("canonical_manifest_sha256") == _sha(_bytes(files["canonical/manifest.json"])), "BUNDLE_CANONICAL_DIGEST")
+    check(bm.get("canonical_corpus_sha256") == corpus_hash and bm.get("canonical_manifest_sha256") == _sha(_bytes(files["canonical/manifest.json"])), "BUNDLE_CANONICAL_DIGEST")
     concepts = {}
     derived = []
     for name, path in files.items():

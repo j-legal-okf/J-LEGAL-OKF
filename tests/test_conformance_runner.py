@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-import json
+import ast
 import hashlib
+import json
 from pathlib import Path
 import shutil
+import sys
 import unicodedata
 
 import pytest
+from jlegal_okf import relations_index
+from jlegal_okf.assurance import conformance
 from jlegal_okf.assurance.conformance import check_okf_format, check_submission
 from jlegal_okf.errors import AdapterError, JLegalError, ValidationError
 from jlegal_okf.pipeline import compile_corpus, verify_canonical_artifacts, verify_manifest
@@ -322,13 +326,13 @@ def test_submission_paths_refuse_windows_drives(tmp_path, path):
         _relative(tmp_path, path)
 
 
-def _build_submission(root):
+def _build_submission(root, catalog=CATALOG):
     rows = []
-    for case in _load(CATALOG)["cases"]:
+    for case in _load(catalog)["cases"]:
         case_root = root / case["id"]
         case_root.mkdir()
         source = case_root / "source.xml"
-        shutil.copyfile(CATALOG.parent / case["source"], source)
+        shutil.copyfile(catalog.parent / case["source"], source)
         row = {"id": case["id"], "source": source.relative_to(root).as_posix(), "source_sha256": case["source_sha256"], "official_law_id": case["official_law_id"]}
         if case["method"] == "rejection":
             with pytest.raises(AdapterError, match="EGOV_XML_UNSUPPORTED_STRUCTURE:NewProvision"):
@@ -377,6 +381,7 @@ def test_fixed_suite_passes_and_never_invokes_producer(built, tmp_path, monkeypa
     import jlegal_okf.pipeline
     import jlegal_okf.egov
     import jlegal_okf.legal_okf
+    import jlegal_okf.relations
     def forbidden(*args, **kwargs):
         raise AssertionError("producer invoked by artifact checker")
     monkeypatch.setattr(jlegal_okf.pipeline, "compile_corpus", forbidden)
@@ -384,6 +389,9 @@ def test_fixed_suite_passes_and_never_invokes_producer(built, tmp_path, monkeypa
     monkeypatch.setattr(jlegal_okf.pipeline, "verify_canonical_artifacts", forbidden)
     monkeypatch.setattr(jlegal_okf.egov, "egov_xml_adapter", forbidden)
     monkeypatch.setattr(jlegal_okf.legal_okf, "validate_okf", forbidden)
+    monkeypatch.setattr(relations_index, "build_relations", forbidden)
+    monkeypatch.setattr(relations_index, "parse_relations", forbidden)
+    monkeypatch.setattr(jlegal_okf.relations, "extract", forbidden)
     result = check_submission(CATALOG, built / "submission.json", tmp_path / "report")
     assert result["passed"], result
     assert result["required_case_count"] == 7
@@ -395,6 +403,206 @@ def test_fixed_suite_passes_and_never_invokes_producer(built, tmp_path, monkeypa
             bundle = built / case["id"] / "bundle"
             assert _load(bundle / "canonical/manifest.json")["crosswalk_count"] == 0
             assert (bundle / "canonical/crosswalk.jsonl").read_bytes() == b""
+
+
+def test_conformance_imports_only_stdlib_and_yaml():
+    source = ROOT / "src/jlegal_okf/assurance/conformance.py"
+    allowed = sys.stdlib_module_names | {"yaml"}
+    for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            assert all(alias.name.split(".")[0] in allowed for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            assert node.level == 0 and node.module.split(".")[0] in allowed
+
+
+def test_conformance_loads_without_any_package_module():
+    # Importing it as jlegal_okf.assurance.conformance would run the package
+    # __init__; load the file alone in an isolated interpreter instead.
+    import subprocess
+    probe = (
+        "import sys, importlib.util as u\n"
+        "s = u.spec_from_file_location('conformance_alone', sys.argv[1])\n"
+        "m = u.module_from_spec(s); s.loader.exec_module(m)\n"
+        "print(sorted(n for n in sys.modules if n == 'jlegal_okf' or n.startswith('jlegal_okf.')))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", probe, str(ROOT / "src/jlegal_okf/assurance/conformance.py")],
+        capture_output=True, text=True, check=True,
+    )
+    assert result.stdout.strip() == "[]"
+
+
+def test_relations_ruleset_literals_agree():
+    assert conformance.RELATIONS_RULESET == relations_index.RULESET
+
+
+def test_source_tamper_has_only_the_two_expected_profile_errors(built):
+    case = next(case for case in _load(CATALOG)["cases"] if case["method"] == "source_tamper")
+    codes, _ = conformance._profile(built / case["id"] / "bundle", _load(CATALOG.parent / case["expected"]), case)
+    assert set(codes) == {"SOURCE_BYTES", "BUNDLE_SOURCE_DIGEST"}
+
+
+@pytest.fixture(scope="module")
+def relations_submission(tmp_path_factory):
+    # The fixed catalog's exports have no extracted records. Give a temporary
+    # copy of one case some content that exercises the relations contract.
+    root = tmp_path_factory.mktemp("conformance-relations")
+    case = dict(_load(CATALOG)["cases"][0])
+    source = (CATALOG.parent / case["source"]).read_text(encoding="utf-8")
+    expected = _load(CATALOG.parent / case["expected"])
+    original = "この法律は、合成構造を検証することを目的とする。"
+    additions = [
+        "この法律において「手続」とは、申請する行為をいう。",
+        "この法律第一条の規定により申請する。",
+        "乙法第三条及び第四条。",
+        "乙法第三条から第五条まで。",
+    ]
+    sentence = f"<Sentence>{original}</Sentence>"
+    assert source.count(sentence) == 1
+    source = source.replace(sentence, sentence + "".join(f"<Sentence>{part}</Sentence>" for part in additions))
+    for node in expected["nodes"]:
+        node["text"] = node["text"].replace(original, original + "".join(additions))
+    source_path, expected_path = root / "matrix.xml", root / "expected.json"
+    source_path.write_text(source, encoding="utf-8")
+    _write(expected_path, expected)
+    case.pop("jori_sha256")
+    case.update(
+        source=source_path.name, source_sha256=hashlib.sha256(source_path.read_bytes()).hexdigest(),
+        expected=expected_path.name, expected_sha256=hashlib.sha256(expected_path.read_bytes()).hexdigest(),
+    )
+    _write(root / "requirements.json", {"schema": "jlegal-conformance-requirements/v1", "requirements": []})
+    catalog = root / "cases.json"
+    _write(catalog, {
+        "schema": "jlegal-conformance-catalog/v1", "requirements": "requirements.json", "cases": [case],
+    })
+    submitted = root / "submitted"
+    submitted.mkdir()
+    return catalog, _build_submission(submitted, catalog)
+
+
+RELATIONS_PATH = "derived/relations.json"
+
+
+def test_unmodified_export_passes_both_relations_readers(relations_submission, tmp_path):
+    catalog, submitted = relations_submission
+    bundle = submitted / "matrix/bundle"
+    raw = (bundle / RELATIONS_PATH).read_bytes()
+    document = relations_index.parse_relations(raw)
+    assert [row["rule_id"] for row in document["definitions"]] == ["D2"]
+    assert [row["rule_id"] for row in document["references"]] == ["R1", "X1", "X1", "X2"]
+    result = check_submission(catalog, submitted / "submission.json", tmp_path / "report")
+    assert result["passed"]
+    assert result["cases"][0]["layers"]["profile"]["codes"] == []
+
+
+def _mutate_relations(raw, mutation):
+    document = json.loads(raw)
+    if mutation == "key-order":
+        return json.dumps(dict(reversed(list(document.items()))), ensure_ascii=False, separators=(",", ":")).encode() + b"\n"
+    if mutation == "duplicate-key":
+        return b'{"schema":"jlegal-relations/v1",' + raw[1:]
+    if mutation in {"NaN", "Infinity"}:
+        start = raw.index(b'"title_start":0')
+        return raw[:start] + raw[start:].replace(b'"title_start":0', b'"title_start":' + mutation.encode(), 1)
+    if mutation == "non-UTF-8":
+        return raw.replace("乙法".encode(), b"\xff", 1)
+    if mutation == "non-JSON":
+        return raw[:-3]
+    if mutation == "document-not-object":
+        return relations_index.relations_bytes([document])
+    if mutation == "evidence-not-object":
+        document["references"][1]["evidence"] = [document["references"][1]["evidence"]]
+        return relations_index.relations_bytes(document)
+    if mutation == "target-not-object":
+        document["references"][0]["targets"] = ["node"]
+        return relations_index.relations_bytes(document)
+    if mutation == "swap-references":
+        records = document["references"]
+        records[1], records[2] = records[2], records[1]
+    else:
+        changes = {
+            "schema": (("schema",), "jlegal-relations/v2"),
+            "ruleset": (("ruleset",), "1"),
+            "rule-id": (("references", 1, "rule_id"), "X3"),
+            "bool-start": (("references", 1, "evidence", "start"), True),
+            "empty-span": (("references", 1, "evidence", "end"), 2),
+            "surface-span": (("references", 1, "surface"), "条"),
+            "definition-span": (("definitions", 0, "defined_term"), "語"),
+            "title-span": (("references", 1, "citation", "law_title"), "架空法"),
+            "end-article-on-X1": (("references", 1, "citation", "end_article"), 5),
+            "bool-article": (("references", 1, "citation", "article"), True),
+            "empty-path": (("references", 1, "evidence", "path"), []),
+            "empty-passages": (("references", 0, "targets", 0, "passages"), []),
+            "duplicate-passages": (("references", 0, "targets", 0, "passages"), [[1], [1]]),
+            "target-version": (("references", 0, "targets", 0, "version_id"), "ver_other"),
+            "unknown-node": (("references", 1, "source", "node_id"), "node_missing"),
+            "foreign-law": (("definitions", 0, "source", "law_id"), "law_other"),
+            "wrong-locator": (("references", 0, "targets", 0, "locator"), "/law/other"),
+            "wrong-source-digest": (("source_sha256",), "0" * 64),
+            "wrong-corpus-digest": (("corpus_sha256",), "0" * 64),
+        }
+        path, value = changes[mutation]
+        record = document
+        for key in path[:-1]:
+            record = record[key]
+        record[path[-1]] = value
+    return relations_index.relations_bytes(document)
+
+
+@pytest.mark.parametrize("mutation,code,parser_code", [
+    ("missing", "MISSING", None),
+    ("key-order", "BYTES", "BYTES"),
+    ("duplicate-key", "BYTES", "BYTES"),
+    ("NaN", "BYTES", "BYTES"),
+    ("Infinity", "BYTES", "BYTES"),
+    ("non-UTF-8", "BYTES", "BYTES"),
+    ("non-JSON", "BYTES", "BYTES"),
+    ("schema", "VERSION", "VERSION"),
+    ("ruleset", "VERSION", "VERSION"),
+    ("rule-id", "SHAPE", "SHAPE"),
+    ("bool-start", "SHAPE", "SHAPE"),
+    ("empty-span", "SHAPE", "SHAPE"),
+    ("surface-span", "SHAPE", None),
+    ("definition-span", "SHAPE", None),
+    ("title-span", "SHAPE", None),
+    ("end-article-on-X1", "SHAPE", "SHAPE"),
+    ("bool-article", "SHAPE", "SHAPE"),
+    ("empty-path", "SHAPE", "SHAPE"),
+    ("empty-passages", "SHAPE", "SHAPE"),
+    ("duplicate-passages", "SHAPE", "SHAPE"),
+    ("swap-references", "SHAPE", "SHAPE"),
+    ("document-not-object", "SHAPE", "SHAPE"),
+    ("evidence-not-object", "SHAPE", "SHAPE"),
+    ("target-not-object", "SHAPE", "SHAPE"),
+    ("target-version", "BINDING", None),
+    ("unknown-node", "BINDING", None),
+    ("foreign-law", "BINDING", None),
+    ("wrong-locator", "BINDING", None),
+    ("wrong-source-digest", "SOURCE_DIGEST", None),
+    ("wrong-corpus-digest", "CORPUS_DIGEST", None),
+])
+def test_resealed_relations_mutations_against_both_readers(relations_submission, tmp_path, mutation, code, parser_code):
+    catalog, submitted = relations_submission
+    root = _copy(submitted, tmp_path)
+    bundle = root / "matrix/bundle"
+    path = bundle / RELATIONS_PATH
+    if mutation == "missing":
+        path.unlink()
+        manifest = _load(bundle / "manifest.json")
+        manifest["files"] = [entry for entry in manifest["files"] if entry["path"] != RELATIONS_PATH]
+        _write(bundle / "manifest.json", manifest)
+    else:
+        raw = _mutate_relations(path.read_bytes(), mutation)
+        path.write_bytes(raw)
+        if parser_code is None:
+            relations_index.parse_relations(raw)
+        else:
+            with pytest.raises(relations_index.RelationsError, match=f"^JLEGAL_RELATIONS_{parser_code}$"):
+                relations_index.parse_relations(raw)
+    _reseal(bundle)
+    result = check_submission(catalog, root / "submission.json", tmp_path / "report")
+    assert not result["common_passed"]
+    assert result["cases"][0]["layers"]["profile"]["codes"] == [f"RELATIONS_{code}"]
 
 
 def test_reference_producer_passes_fixed_oracle_and_new_byte_golden(tmp_path):

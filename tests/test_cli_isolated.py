@@ -9,7 +9,7 @@ import pytest
 from jlegal_okf import cli, isolated, resources
 from jlegal_okf.errors import JLegalError
 from jlegal_okf.legal_okf import PROFILE
-from jlegal_okf.relations_index import RULESET
+from jlegal_okf.relations_index import RULESET, RULESET_PROVISIONAL
 from jlegal_okf.resources import ResourceLimits
 
 
@@ -70,7 +70,8 @@ def _result(command, out_dir, corpus_id="synthetic"):
             **{key: str(Path(out_dir) / name) for key, name in PRODUCTS.items()},
         }
     return {"bundle": str(out_dir), "nodes": 4, "corpus_sha256": "a" * 64, "profile": PROFILE,
-            "relations": {"ruleset": RULESET, "definitions": 1, "resolved": 2,
+            "relations": {"ruleset": RULESET, "ruleset_provisional": RULESET_PROVISIONAL,
+                          "definitions": 1, "resolved": 2,
                           "external": 3, "unresolved": 4}}
 
 
@@ -110,6 +111,10 @@ def test_real_cli_isolated_export_matches_ordinary(tmp_path, capsys):
         assert captured.err == ""
         result = json.loads(captured.out)
         assert set(result) == {"bundle", "nodes", "corpus_sha256", "profile", "relations"}
+        assert set(result["relations"]) == {
+            "ruleset", "ruleset_provisional", "definitions", "resolved", "external", "unresolved",
+        }
+        assert result["relations"]["ruleset_provisional"] is True
         assert result["bundle"] == str(directory)
         outputs.append(result)
     assert {key: outputs[0][key] for key in ("nodes", "corpus_sha256", "profile", "relations")} == {

@@ -318,6 +318,11 @@ def test_checker_rejects_old_corpus_schema_after_resealing(matrix_bundle, tmp_pa
     manifest = json.loads(path.read_bytes())
     manifest["corpus_sha256"] = hashlib.sha256(corpus.read_bytes()).hexdigest()
     path.write_bytes(_json_bytes(manifest))
+    # The relations index records the corpus digest; follow it so only the schema check can fail.
+    relations_path = bundle / "derived/relations.json"
+    relations = json.loads(relations_path.read_bytes())
+    relations["corpus_sha256"] = manifest["corpus_sha256"]
+    relations_path.write_bytes(_json_bytes(relations))
     _reseal(bundle)
     expected = json.loads((ROOT / "examples/conformance" / MATRIX["expected"]).read_bytes())
     codes, _ = _profile(bundle, expected, MATRIX)

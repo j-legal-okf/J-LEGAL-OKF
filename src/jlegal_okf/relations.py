@@ -38,6 +38,15 @@ Path = tuple[int, ...]
 
 
 @dataclass(frozen=True)
+class MainArticle:
+    """A main-provision article's path, parsed number key and activity status."""
+
+    path: Path
+    key: tuple[int, tuple[int, ...]] | None
+    inactive: bool
+
+
+@dataclass(frozen=True)
 class Evidence:
     path: Path
     start: int | None
@@ -270,6 +279,46 @@ def _active_text(element: Element) -> str:
     return "".join(parts)
 
 
+def _first_child(element: Element, name: str) -> Element | None:
+    return next((child for child in _children(element) if _name(child) == name), None)
+
+
+def law_title(law: Element) -> str | None:
+    """Return the stripped active LawTitle, or None if absent or empty."""
+    body = _first_child(law, "LawBody")
+    title_element = _first_child(body, "LawTitle") if body is not None else None
+    if title_element is None:
+        title_element = _first_child(law, "LawTitle")
+    title = _active_text(title_element).strip(WS) if title_element is not None else ""
+    return title or None
+
+
+def _main_provision(law: Element) -> Element | None:
+    body = _first_child(law, "LawBody")
+    return _first_child(body, "MainProvision") if body is not None else None
+
+
+def _main_article_elements(container: Element) -> Iterator[Element]:
+    for child in _children(container):
+        name = _name(child)
+        if name == "Article":
+            yield child
+        elif name in _ARTICLE_CONTAINERS:
+            yield from _main_article_elements(child)
+
+
+def main_articles(law: Element) -> list[MainArticle]:
+    """Describe main-provision articles in document order, including inactive ones."""
+    main = _main_provision(law)
+    if main is None:
+        return []
+    tree = _Tree(law)
+    return [
+        MainArticle(tree.path[id(article)], _num_key(article), tree.inactive(article))
+        for article in _main_article_elements(main)
+    ]
+
+
 # ---- bracket masking and tokens -------------------------------------------------
 
 
@@ -450,39 +499,14 @@ class _Extractor:
         self.law = law
         self.law_type = _attribute(law, "LawType") or ""
         self.self_name = SELF_NAMES.get(self.law_type)
-        body = next((child for child in _children(law) if _name(child) == "LawBody"), None)
-        title_element = None
-        if body is not None:
-            title_element = next((child for child in _children(body) if _name(child) == "LawTitle"), None)
-        if title_element is None:
-            title_element = next((child for child in _children(law) if _name(child) == "LawTitle"), None)
-        title = _active_text(title_element).strip(WS) if title_element is not None else ""
-        self.title = title or None
-        self.main = None
-        if body is not None:
-            self.main = next((child for child in _children(body) if _name(child) == "MainProvision"), None)
-        self.articles = self._main_articles()
+        self.title = law_title(law)
+        self.main = _main_provision(law)
+        self.articles = list(_main_article_elements(self.main)) if self.main is not None else []
         self.definitions: list[Definition] = []
         self.references: list[Reference] = []
         self.diagnostics: list[Diagnostic] = []
 
     # -- structure --------------------------------------------------------------
-
-    def _main_articles(self) -> list[Element]:
-        if self.main is None:
-            return []
-        found: list[Element] = []
-
-        def walk(element: Element) -> None:
-            for child in _children(element):
-                name = _name(child)
-                if name == "Article":
-                    found.append(child)
-                elif name in _ARTICLE_CONTAINERS:
-                    walk(child)
-
-        walk(self.main)
-        return found
 
     def _in_scope(self, element: Element) -> bool:
         if self.main is None or self.tree.inactive(element):

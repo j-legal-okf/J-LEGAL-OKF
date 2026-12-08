@@ -20,6 +20,8 @@ from .relations import Evidence, Path, _Tree, _children, extract
 
 RELATIONS_SCHEMA = "jlegal-relations/v1"
 RULESET = "1-dev"
+# Set this to False when the fixed ruleset becomes "1"; result consumers require the key.
+RULESET_PROVISIONAL = True
 
 
 class RelationsError(JLegalError):
@@ -43,7 +45,11 @@ _SHAPE = "JLEGAL_RELATIONS_SHAPE"
 _BYTES = "JLEGAL_RELATIONS_BYTES"
 
 
-def _bind(law: Element, nodes: Sequence[LegalNode]) -> dict[Path, LegalNode]:
+def bind_nodes(law: Element, nodes: Sequence[LegalNode]) -> dict[Path, LegalNode]:
+    """Map Law-rooted element paths to matching compiled nodes.
+
+    Raise RelationsError if the structure or node identities cannot be bound.
+    """
     if not isinstance(law.tag, str) or _local(law.tag) != "Law":
         raise RelationsError("JLEGAL_RELATIONS_BINDING_LAW")
     bodies = [child for child in _children(law) if _local(child.tag) == "LawBody"]
@@ -86,6 +92,9 @@ def _bind(law: Element, nodes: Sequence[LegalNode]) -> dict[Path, LegalNode]:
     return bound
 
 
+_bind = bind_nodes
+
+
 def _node_object(bound: dict[Path, LegalNode], path: Path) -> dict[str, str]:
     node = bound.get(path)
     if node is None:
@@ -106,7 +115,7 @@ def build_relations(
     law: Element, nodes: Sequence[LegalNode], *, source_sha256: str, corpus_sha256: str,
 ) -> dict[str, Any]:
     """Extract and bind relations to nodes compiled from the same source XML."""
-    bound = _bind(law, nodes)
+    bound = bind_nodes(law, nodes)
     extraction = extract(law)
     definitions = [
         {

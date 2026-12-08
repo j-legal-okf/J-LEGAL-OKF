@@ -26,7 +26,7 @@ from .errors import AdapterError, JLegalError
 from .input_limits import read_xml_bytes
 from .model import LegalNode, NodeKind, canonical_json, text_sha256
 from .pipeline import JLEGAL_CONVERTER, JLEGAL_PROFILE, _MANIFEST_SCHEMA, _MANIFEST_SCHEMA_RIGHTS, _atomic_bytes, _recorded_rights, read_crosswalk, read_jsonl, verify_manifest
-from .relations_index import RULESET, RelationsError, build_relations, parse_relations, relations_bytes
+from .relations_index import RULESET, RULESET_PROVISIONAL, RelationsError, build_relations, parse_relations, relations_bytes
 from .validation import validate_corpus
 
 
@@ -153,6 +153,7 @@ def _build_relations(admission: EgovAdmission, nodes: list[LegalNode], corpus_sh
 def _relation_counts(doc: dict[str, Any]) -> dict[str, Any]:
     return {
         "ruleset": RULESET,
+        "ruleset_provisional": RULESET_PROVISIONAL,
         "definitions": len(doc["definitions"]),
         **{status: sum(reference["status"] == status for reference in doc["references"])
            for status in ("resolved", "external", "unresolved")},
