@@ -8,8 +8,8 @@ status: draft
 sources:
   - resource: ../README.md
     title: README.md
-    last_modified: 2026-10-09
-    sha256: "b1cd00f57cecdc6d766b728dbfb479a8d4f2878b80f3c5de997373d388f33584"
+    last_modified: 2026-12-08
+    sha256: "237fe2349c30fe861c9e484dd95dafccca089bdca19016e196924696064cd14b"
   - resource: ../ARCHITECTURE_BOUNDARY.md
     title: ARCHITECTURE_BOUNDARY.md
     last_modified: 2026-10-09
@@ -22,19 +22,23 @@ sources:
     title: J-LEGAL-OKF Profile 0.3.0-draft
     last_modified: 2026-10-09
     sha256: "2605f1d017be3bd4505c06849c85dfbf4b38195c29fc424318e3e4f1bbe4cc45"
+  - resource: ../docs/jlegal-okf-profile-0.4.0-draft.md
+    title: J-LEGAL-OKF Profile 0.4.0-draft
+    last_modified: 2026-12-08
+    sha256: "1f14def414bc0f675b8c644e589387c821f186de100888ae10f7a491d358a48b"
   - resource: ../docs/oss-release/scope-inventory.md
     title: Public scope inventory
     last_modified: 2026-10-09
     sha256: "7692366dd550b026f98699eb1c924d87624a46265381a0abba334051a0c7ec67"
   - resource: ../CHANGELOG.md
     title: CHANGELOG.md
-    last_modified: 2026-10-09
-    sha256: "e15c50f67c6614f988ef9dd468a79cfe82f0d39bfdafc978ec616d9131dcb364"
+    last_modified: 2026-12-08
+    sha256: "2cd4048843c749cd71d299e13f9e788ce80eca788d7e3fa98f650575d0f254f5"
 generated:
-  by: anthropic/claude-opus-5
-  at: 2026-09-18T00:42:00+09:00
+  by: anthropic/claude-opus-5-5
+  at: 2026-12-08T22:00:00+09:00
 verified: []
-stale_after: 2026-10-31
+stale_after: 2027-03-08
 ---
 
 # 現在地
@@ -63,13 +67,15 @@ JORI Engine はこの公開コアの参照実装であり、`jlegal_okf` パッ�
 - validator診断、generic JSON/XML/XHTML adapter
 - 保存済みe-Gov国法令XMLの変換と明示的なfetch helper
 - OKF v0.2-shaped export/validation
+- 定義語と条文参照の派生索引（`derived/relations.json`）。固定の規則で原典XMLから抽出し、規則はまだ暫定
+- 公開コアの成果物を参照実装から独立に検査する適合性検査（公式OKF仕様への適合は主張しない）と、データを取得しないオフラインの計測コマンド
 - `jlegal` CLI、合成fixture、offline回帰テスト
 
 公開コアに含めないもの:
 
 - LLM実行、audition、enrichment、provider統合
 - OCR、自治体条例、判例、法解釈・法的助言
-- Akoma Ntoso出力、index/search/evaluation、benchmark corpus
+- Akoma Ntoso出力、検索用のindex/search/evaluation（派生索引 `derived/relations.json` は検索の実装ではなく、含めるものに入る）、benchmark corpus
 - 実法令スナップショット、非公開資料、運用設定、秘密値
 
 J-LEGAL-OKFは非公式のプロジェクトであり、政府・e-Gov・OKFの公式承認、法的助言、
@@ -81,6 +87,13 @@ J-LEGAL-OKFは非公式のプロジェクトであり、政府・e-Gov・OKFの�
 入力hash・構造・変換証跡を保持し、validatorは安定した診断として不正な入力を
 fail-closedで報告する。exporterはsource、canonical、derivedの層を分離した
 OKF v0.2-shaped bundleを生成する。
+
+バンドルは原典XMLを同梱し、derived層に定義語と条文参照の索引を持つ。索引の各記録は
+正準ノードと原典上の位置に結び付き、validatorは同梱の原典から索引を作り直して一致を
+確かめる。索引は固定の規則による抽出であって法解釈ではなく、他法令の引用が
+どの法令・どの版を指すかは決めない。抽出規則は確定前の暫定版で、確定時には暫定版の
+索引を受け付けなくする予定であり、そうなれば索引の作り直しが要る
+（[規範プロファイルの Ruleset](../docs/jlegal-okf-profile-0.4.0-draft.md#ruleset)）。
 
 `jori-corpus/v3` をはじめとする `jori-*` スキーマ識別子は互換契約の一部であり、
 改名は編集ではなく破壊的変更である。`JORI Engine` の名称が記録される場所は
@@ -102,7 +115,7 @@ OKF v0.2-shaped bundleを生成する。
 | 知りたいこと | 正本 |
 |---|---|
 | 公開コアの利用手順とoffline例 | [README.md](../README.md) |
-| 規範プロファイル（0.3.0-draft。0.2.0-draft の規範を引き継ぐ） | [docs/jlegal-okf-profile-0.3.0-draft.md](../docs/jlegal-okf-profile-0.3.0-draft.md) |
+| 規範プロファイル（0.4.0-draft。0.3.0-draft と、それが引き継ぐ 0.2.0-draft の規範を取り込む） | [docs/jlegal-okf-profile-0.4.0-draft.md](../docs/jlegal-okf-profile-0.4.0-draft.md) |
 | 公開／非公開の判定原則 | [ARCHITECTURE_BOUNDARY.md](../ARCHITECTURE_BOUNDARY.md) |
 | 移植対象と除外対象 | [docs/oss-release/scope-inventory.md](../docs/oss-release/scope-inventory.md) |
 | 変更履歴 | [CHANGELOG.md](../CHANGELOG.md) |
