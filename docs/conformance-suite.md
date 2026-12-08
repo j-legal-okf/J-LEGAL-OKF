@@ -19,8 +19,8 @@ recorded measurement workflow.
 | Layer | What is checked | What a pass means |
 | --- | --- | --- |
 | `okf_format` | UTF-8 concepts, YAML frontmatter and nonempty string `type`; reserved index frontmatter placement and log date headings | Mechanical checks of the fixed official specification's format floor; no editorial or prose interpretation |
-| `profile` | Fixed source bytes and explicit law key; every expected node, text, own XML attribute, parent, ordinal, branch, temporal field and UUID; projections, source concepts, build/source digests and cross-case relations | The listed fixed-case profile invariants hold |
-| `jori_byte_regression` | Optional fixed reference hashes for all five normal cases under profile 0.3.0-draft | Exact compatibility with that JORI recipe; never required for another producer's common result |
+| `profile` | Fixed source bytes and explicit law key; every expected node, text, own XML attribute, parent, ordinal, branch, temporal field and UUID; projections, source concepts, build/source digests, the relations index's form and node binding, and cross-case relations | The listed fixed-case profile invariants hold |
+| `jori_byte_regression` | Optional fixed reference hashes for all five normal cases under profile 0.4.0-draft | Exact compatibility with that JORI recipe; never required for another producer's common result |
 
 The official source is [OKF v0.2 at commit
 `ad30107c31c06aec8a7d5636e0d1058118604e6f`](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/ad30107c31c06aec8a7d5636e0d1058118604e6f/SPEC.md#11-conformance).
@@ -58,16 +58,33 @@ Conversion metadata can name another implementation, but must remain internally
 consistent with its manifest and source concepts. Build provenance is recomputed
 from the submitted recipe and declared inputs, not forced to a JORI digest.
 All catalog recipes assert no rights area, so their wire contracts are
-`jori-manifest/v5`, `jlegal-okf-bundle/v1` and `jori-projection/v1`.
-Rights-bearing v6/v2 cases require a separately reviewed recipe; changing only
-a schema name cannot pass these no-rights cases.
+`jori-manifest/v5`, `jlegal-okf-bundle/v3` without a `rights` key, and
+`jori-projection/v1`. Rights-bearing v6 cases require a separately reviewed
+recipe; changing only a schema name cannot pass these no-rights cases.
 
-The active [0.3.0-draft profile](jlegal-okf-profile-0.3.0-draft.md) requires
+The active [0.4.0-draft profile](jlegal-okf-profile-0.4.0-draft.md) requires
 `jori-corpus/v3` and e-Gov adapter version string `"2"`. `NODE_SCHEMA` and
 `ADAPTER_METADATA` reject old, unknown or malformed values; non-string adapter
 versions additionally fail `MANIFEST_TYPES`. Converter name/version remain
 producer-independent, with the supported profile required by
 `CONVERTER_METADATA` and concept provenance checked by `CONCEPT_PROVENANCE`.
+
+The relations index `derived/relations.json` is required (`RELATIONS_MISSING`).
+The checker reads it with its own code: canonical bytes, no duplicate keys or
+non-finite numbers (`RELATIONS_BYTES`); schema `jlegal-relations/v1` and the
+accepted ruleset `1-dev` (`RELATIONS_VERSION`); key sets, types, value sets,
+span lengths and record order from [profile §"Relations index"](jlegal-okf-profile-0.4.0-draft.md#relations-index)
+(`RELATIONS_SHAPE`), but not target order or whether a slice matches its text; `source_sha256` against the catalog's trusted source hash
+(`RELATIONS_SOURCE_DIGEST`) and `corpus_sha256` against the submitted corpus
+(`RELATIONS_CORPUS_DIGEST`); and every node reference against the submitted
+corpus node with the same `node_id` on all four identifiers, within one law
+(`RELATIONS_BINDING`). It does not parse the source XML or rebuild the index,
+so it cannot tell whether a well-formed, correctly bound index lists exactly
+what the rules extract; the reference validator's rebuild does that. The fixed
+cases produce empty indexes, so tests exercise these checks on a temporary
+catalog with definitions and references, and compare each rejection with the
+producer's strict reader. A test loads the checker file alone in an isolated
+interpreter and asserts that no `jlegal_okf` module is imported.
 
 Every source concept must match the complete `DB-DISPLAY-1` construction,
 including its canonical heading/label/locator title, markers and final LF.
@@ -115,8 +132,9 @@ inputs.
 A fixture-only producer stand-in changes only converter name/version. Its
 artifacts pass the common checks and fail optional reference bytes. This is a
 checker acceptance test, not evidence of a released second implementation.
-The old [catalog](../examples/conformance/cases-profile-0.2.0-draft.json) and
-old matrix golden remain byte-identical for use with their pinned historical
+The old catalogs for [0.2.0-draft](../examples/conformance/cases-profile-0.2.0-draft.json)
+and [0.3.0-draft](../examples/conformance/cases-profile-0.3.0-draft.json) and
+the old matrix goldens remain byte-identical for use with their pinned historical
 environment, not for recertification by this checker. Source and expected JSON
 files and their digests remain unchanged.
 

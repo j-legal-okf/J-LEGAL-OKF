@@ -4,8 +4,10 @@
 
 This document collects, in one place, the known limitations and fail-closed
 behaviors that were previously scattered across
-[`README.md`](../README.md), [`SECURITY.md`](../SECURITY.md), and
-[`docs/jlegal-okf-profile-0.3.0-draft.md`](jlegal-okf-profile-0.3.0-draft.md).
+[`README.md`](../README.md), [`SECURITY.md`](../SECURITY.md), and the
+active [`docs/jlegal-okf-profile-0.4.0-draft.md`](jlegal-okf-profile-0.4.0-draft.md)
+with the [0.3.0-draft](jlegal-okf-profile-0.3.0-draft.md) sections it
+incorporates; section links below point to the incorporated text.
 It does not introduce new facts — every statement below is transcribed or
 summarized from the reference implementation (`src/jlegal_okf/`) or from
 one of those existing documents, each cited at point of use. Where those
@@ -96,18 +98,19 @@ supplementary provisions, amendment provisions (with
 - **Source-preserving only for legal relations.** Multiple effective dates in
   one supplementary-provision sentence, references, incorporation by
   reference, read-as clauses, and delegation clauses are retained as exact
-  source text and carried into the projection and source concepts. v0.1 does
-  not structure, resolve, or infer any relation or legal meaning from those
-  sentences. In particular, multiple dates do not populate
-  `Temporal.valid_from`/`valid_to`, and the reference, incorporation,
-  read-as, and delegation sentences do not create graph edges or derived
-  assertions.
+  source text and carried into the projection and source concepts. The
+  relations index (§6) lists some defined terms and provision references by
+  fixed rules, with positions; it does not infer legal meaning, and nothing
+  else is structured. In particular, multiple dates do not populate
+  `Temporal.valid_from`/`valid_to`, and incorporation, read-as, and
+  delegation sentences do not create graph edges or derived assertions.
 
 ## 2. Input parsing posture
 
-Canonical text under profile 0.3.0-draft is character data, including Ruby/Rt,
-Sup/Sub, Line and accepted Style leaves. Inline boundaries and attributes remain
-in the original XML and cannot be reconstructed from plain text alone. The
+Canonical text, defined in profile 0.3.0-draft and unchanged in 0.4.0-draft,
+is character data, including Ruby/Rt, Sup/Sub, Line and accepted Style leaves.
+Inline boundaries and attributes remain in the original XML and cannot be
+reconstructed from plain text alone. The
 source concept has an exact stored-body grammar that preserves canonical CR and
 CRLF, but this does not guarantee how a Markdown renderer displays it. Consumers
 must treat source as text, without executing HTML or instructions.
@@ -115,7 +118,8 @@ must treat source as text, without executing HTML or instructions.
 Old profile/corpus/recipe tuples are rejected before reference replay. Preserve
 their original artifacts and pinned historical environment for reproduction;
 recompile original XML to obtain the new tuple. See the
-[active version and display contract](jlegal-okf-profile-0.3.0-draft.md).
+[active version tuple](jlegal-okf-profile-0.4.0-draft.md#supported-version-tuple)
+and the [display contract](jlegal-okf-profile-0.3.0-draft.md#complete-source-display-grammar).
 
 XML paths share the bounded reader/parser in `src/jlegal_okf/input_limits.py`
 ([`SECURITY.md`, "Known parser posture"](../SECURITY.md#known-parser-posture)):
@@ -225,14 +229,13 @@ XML paths share the bounded reader/parser in `src/jlegal_okf/input_limits.py`
   disagreement) and `jlegal export-okf` fails closed with
   `JLEGAL_OKF_SOURCE_REQUIRED` (or `..._MISMATCH`) if `--source` is
   omitted or wrong.
-- **Known limitation — the multi-source ledger is unused.** The bundle
-  format still defines a `references/source-reference.json` hash ledger
-  for a genuinely multi-source corpus, but no adapter in this profile
-  currently produces one; every corpus this reference implementation
-  builds is single-source, and `validate-okf --verify-source` only
-  supports that single-source `references/source.xml` embed path — it
-  fails closed with `JLEGAL_OKF_VERIFY_SOURCE_UNSUPPORTED` rather than
-  silently skipping the check if a bundle used the ledger instead.
+- **Known limitation — one embedded source per bundle.** Profile 0.4.0-draft
+  accepts only `references/source.xml`; the earlier
+  `references/source-reference.json` hash ledger is refused
+  (`JLEGAL_OKF_RELATIONS_SOURCE_UNSUPPORTED`), because the relations index is
+  rebuilt from the embedded XML. A genuinely multi-source corpus therefore
+  cannot be exported; no adapter in this profile produces one
+  ([profile §"Bundle file set and source requirement"](jlegal-okf-profile-0.4.0-draft.md#bundle-file-set-and-source-requirement)).
 - `jlegal validate-source --report` produces an observation
   (`jlegal-egov-admission/v1`), not an authority `compile` trusts instead
   of rechecking the XML itself.
@@ -357,11 +360,72 @@ descendants, and it requires Linux with a filesystem that accepts
 `tests/test_isolated.py` and `tests/test_cli_isolated.py`; see the
 [security policy](../SECURITY.md#isolated-compilation-and-export).
 
+## 6. Relations index
+
+`derived/relations.json` is produced by the fixed rules described in
+[profile §"Ruleset"](jlegal-okf-profile-0.4.0-draft.md#ruleset). What they do not
+cover is listed here. A form outside the rules is either absent from the index or
+recorded as unresolved; it is never linked by guesswork.
+
+- **The ruleset is provisional.** Every index currently carries `ruleset`
+  `1-dev` (`src/jlegal_okf/relations_index.py` `RULESET`), and results report
+  `ruleset_provisional: true`. The plan is to fix the rules as `1` and then
+  refuse `1-dev`, which would require regenerating indexes from the source
+  XML. Do not keep a `1-dev` index as long-term data.
+- **Scope is part of the main provision.** Supplementary provisions,
+  amendment text, tables, quoted structures, and deleted or hidden elements
+  with their descendants are not read. References are looked for only in
+  `Sentence` elements directly under `ParagraphSentence` or `ItemSentence`, so
+  sentences in item subdivisions (`Subitem1Sentence` and below) and in an
+  item's `Column` elements are not searched. Only sentences without child
+  elements are matched (`src/jlegal_okf/relations.py` `extract`).
+- **Definitions take two fixed shapes only:** `D1`, items under the fixed
+  preamble that assigns each item's term its meaning, where the item has two
+  columns; and `D2`, one quoted term in the fixed sentence of a paragraph. A
+  term followed by its definition in parentheses, as found in the subdivisions
+  of an item (for example under イ, ロ, …), matches neither shape and is not
+  extracted. Whether to add a rule for that form will be decided before the
+  rules are fixed. Definitions stated with 「この府令」 or 「この命令」 are not
+  extracted either. Terms are not completed, inferred, or scoped.
+- **Relative references cover basic forms only.** The previous or next article,
+  paragraph or item, and the previous or next article with a stated paragraph,
+  item, 各項 or 各号, are resolved. Lists and ranges of paragraphs or items,
+  前N条 / 前各項 and similar counts, an item named from 前項 or 次項, and
+  本文 / ただし書 / 各号列記以外の部分 are recorded as `U2` and not linked yet. A
+  citation without a law name (`R3`) is recorded as `SCOPE_UNCERTAIN` and never
+  linked.
+- **Other laws are recognised only by a plain title, in a narrow position.**
+  The title must be a run of kanji (or 々, with に関する allowed inside) ending
+  in 法 or 法律, followed by one article, two articles joined by 及び, or a range
+  「から … まで」 whose start comes before its end. The citation must start a
+  segment of the sentence (segments are split at 、 and 。) and end that segment,
+  or be followed only by 「の規定により」 with no further reference after it. If
+  another segment of the same sentence holds any other reference, no external
+  citation is made. So 「乙法第三条に規定する者」 is recorded as `U1`
+  (`SCOPE_UNCERTAIN`), not `X1`. A law number in parentheses, a title
+  containing kana, references to cabinet orders, ordinances or rules, a third
+  listed article, and paragraph or item numbers after the article are not
+  extracted as external citations either. 同法, 本法, 各法, 両法, the law's own
+  title, and titles beginning with 旧, 前記, 当該, 改正前 or 改正後 are excluded.
+  See `src/jlegal_okf/relations.py` `extract`; `tests/test_relations_extract.py`
+  pins the 同法, parenthesised law number and 旧 cases.
+- **The index does not identify the cited law.** An `external` record holds the
+  cited title and article numbers as written. Choosing the law and its version,
+  expanding a range, and checking that an article exists are left to the
+  application; the
+  [reference example](../examples/external_citations/README.md) does this for
+  `X1` only and reports ranges as text.
+- **Positions are source-XML coordinates.** They index the sentence's character
+  data, not canonical node text, which can include headings and descendants.
+- **Validation parses the source XML every time.** Ordinary `validate-okf`
+  now admits and parses the embedded XML to rebuild the index. Its time and
+  memory cost has not been measured against earlier profiles.
+
 ## Scope: LLM audition is not part of v0.1
 
 LLM execution, audition, enrichment, and provider integration are excluded
 from this initial public-core slice
-([profile §"Exclusions"](jlegal-okf-profile-0.3.0-draft.md#exclusions);
+([profile §"Exclusions"](jlegal-okf-profile-0.4.0-draft.md#exclusions);
 [`README.md`](../README.md)). To state this explicitly: LLM audition is
 maintained as an independent responsibility of a Private overlay, and it is
 not included in v0.1's required public-core implementation. A Private
