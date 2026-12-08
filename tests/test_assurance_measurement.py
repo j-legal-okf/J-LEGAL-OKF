@@ -129,6 +129,7 @@ def test_full_survey_preserves_failed_denominators_and_is_repeatable(tmp_path):
     passing = next(row for row in first["cases"] if row["steps"]["compile"]["state"] == "pass")
     assert "canonical/manifest.json" in passing["artifacts"]
     assert "bundle/references/source.xml" in passing["artifacts"]
+    assert "bundle/derived/relations.json" in passing["artifacts"]
     assert all(row["state"] == "pass" for row in passing["steps"].values())
     assert set(p.name for p in (tmp_path / "first").iterdir()) == {"measurement.json", "measurement.md", "run.local.json"}
     assert "EGOV_XML_PARSE" in (tmp_path / "first/measurement.md").read_text()

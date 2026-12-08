@@ -105,17 +105,26 @@ def _result(root: Path, operation: str) -> dict:
             if set(result) != {"schema", "operation", "status", "data"}:
                 raise ValueError
             data = result["data"]
-            keys = {"nodes"} if operation == "compile" else {"nodes", "corpus_sha256", "profile"}
+            keys = {"nodes"} if operation == "compile" else {"nodes", "corpus_sha256", "profile", "relations"}
             if type(data) is not dict or set(data) != keys:
                 raise ValueError
             if type(data["nodes"]) is not int or not 0 <= data["nodes"] <= 2**63 - 1:
                 raise ValueError
             if operation == "export":
                 from .legal_okf import PROFILE
+                from .relations_index import RULESET
 
                 if (type(data["corpus_sha256"]) is not str
                         or re.fullmatch(r"[0-9a-f]{64}", data["corpus_sha256"]) is None
                         or data["profile"] != PROFILE):
+                    raise ValueError
+                relations = data["relations"]
+                counts = ("definitions", "resolved", "external", "unresolved")
+                if (type(relations) is not dict or set(relations) != {"ruleset", *counts}
+                        or relations["ruleset"] != RULESET):
+                    raise ValueError
+                if any(type(relations[key]) is not int or not 0 <= relations[key] <= 2**63 - 1
+                       for key in counts):
                     raise ValueError
         else:
             raise ValueError

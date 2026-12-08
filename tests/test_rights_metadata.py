@@ -200,17 +200,17 @@ def test_bundle_carries_the_assertion_over_and_validates(tmp_path: Path) -> None
     result = _compile(tmp_path / "corpus", rights=RIGHTS)
     bundle = Path(export_okf(result["corpus"], result["manifest"], tmp_path / "bundle", source=FIXTURE)["bundle"])
     manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["schema"] == "jlegal-okf-bundle/v2"
+    assert manifest["schema"] == "jlegal-okf-bundle/v3"
     assert manifest["rights"] == RIGHTS
     assert validate_okf(bundle)["valid"] is True
     assert validate_okf(bundle, verify_source=True)["source_reverified"] is True
 
 
-def test_a_bundle_without_an_assertion_keeps_the_v1_shape(tmp_path: Path) -> None:
+def test_a_bundle_without_an_assertion_uses_v3_without_rights(tmp_path: Path) -> None:
     result = _compile(tmp_path / "corpus")
     bundle = Path(export_okf(result["corpus"], result["manifest"], tmp_path / "bundle", source=FIXTURE)["bundle"])
     manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["schema"] == "jlegal-okf-bundle/v1"
+    assert manifest["schema"] == "jlegal-okf-bundle/v3"
     assert "rights" not in manifest
     assert validate_okf(bundle)["valid"] is True
 
@@ -222,20 +222,24 @@ def test_a_bundle_may_neither_invent_nor_drop_an_assertion(tmp_path: Path) -> No
     without = Path(export_okf(silent["corpus"], silent["manifest"], tmp_path / "bundle-silent", source=FIXTURE)["bundle"])
 
     changed = json.loads((with_rights / "manifest.json").read_text(encoding="utf-8"))
+    dropped = {key: value for key, value in changed.items() if key != "rights"}
+    _rewrite(with_rights / "manifest.json", dropped)
+    with pytest.raises(LegalOKFError, match="JLEGAL_OKF_RIGHTS_MISMATCH"):
+        validate_okf(with_rights)
+
     changed["rights"] = OTHER_RIGHTS
     _rewrite(with_rights / "manifest.json", changed)
     with pytest.raises(LegalOKFError, match="JLEGAL_OKF_RIGHTS_MISMATCH"):
         validate_okf(with_rights)
 
     invented = json.loads((without / "manifest.json").read_text(encoding="utf-8"))
-    invented["schema"] = "jlegal-okf-bundle/v2"
     invented["rights"] = RIGHTS
     _rewrite(without / "manifest.json", invented)
     with pytest.raises(LegalOKFError, match="JLEGAL_OKF_RIGHTS_MISMATCH"):
         validate_okf(without)
 
 
-def test_a_bundle_manifest_declaring_v2_must_carry_a_well_formed_area(tmp_path: Path) -> None:
+def test_a_bundle_manifest_declaring_rights_must_carry_a_well_formed_area(tmp_path: Path) -> None:
     result = _compile(tmp_path / "corpus", rights=RIGHTS)
     bundle = Path(export_okf(result["corpus"], result["manifest"], tmp_path / "bundle", source=FIXTURE)["bundle"])
     manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
@@ -245,14 +249,26 @@ def test_a_bundle_manifest_declaring_v2_must_carry_a_well_formed_area(tmp_path: 
         validate_okf(bundle)
 
 
-def test_a_bundle_declaring_v2_with_a_null_rights_area_is_refused(tmp_path: Path) -> None:
-    """Rewriting a silent v1 bundle to v2 with rights: null must not pass as v1's absence."""
+def test_a_bundle_with_a_null_rights_area_is_refused(tmp_path: Path) -> None:
+    """An explicit rights: null must not pass as an absent rights assertion."""
     result = _compile(tmp_path / "corpus")
     bundle = Path(export_okf(result["corpus"], result["manifest"], tmp_path / "bundle", source=FIXTURE)["bundle"])
     manifest_path = bundle / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest["schema"] = "jlegal-okf-bundle/v2"
     manifest["rights"] = None
+    _rewrite(manifest_path, manifest)
+    with pytest.raises(LegalOKFError, match="JLEGAL_OKF_MANIFEST_SHAPE"):
+        validate_okf(bundle)
+
+
+@pytest.mark.parametrize("schema", ["jlegal-okf-bundle/v1", "jlegal-okf-bundle/v2"])
+@pytest.mark.parametrize("rights", [None, RIGHTS], ids=["silent", "asserted"])
+def test_old_bundle_schemas_are_refused(tmp_path: Path, schema: str, rights) -> None:
+    result = _compile(tmp_path / "corpus", rights=rights)
+    bundle = Path(export_okf(result["corpus"], result["manifest"], tmp_path / "bundle", source=FIXTURE)["bundle"])
+    manifest_path = bundle / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["schema"] = schema
     _rewrite(manifest_path, manifest)
     with pytest.raises(LegalOKFError, match="JLEGAL_OKF_MANIFEST_SHAPE"):
         validate_okf(bundle)

@@ -357,7 +357,7 @@ def built(tmp_path_factory):
     import jlegal_okf.pipeline
     import jlegal_okf.legal_okf
     with pytest.MonkeyPatch.context() as patch:
-        conversion = {"name": "Synthetic independent producer", "version": "test-1", "profile": "J-LEGAL-OKF/0.3.0-draft"}
+        conversion = {"name": "Synthetic independent producer", "version": "test-1", "profile": "J-LEGAL-OKF/0.4.0-draft"}
         patch.setattr(jlegal_okf.pipeline, "JLEGAL_CONVERTER", conversion)
         patch.setattr(jlegal_okf.legal_okf, "JLEGAL_CONVERTER", conversion)
         root = _build_submission(tmp_path_factory.mktemp("conformance-submission"))

@@ -31,7 +31,7 @@ EGOV_SOURCE_AUTHORITY = "e-Gov 法令API Version 2"
 EGOV_XML_FULL_TEXT_FORMAT = "e-Gov Law API v2 XML full-text response"
 EGOV_ACQUISITION_SCHEMA = "jlegal-egov-acquisition/v1"
 EGOV_ADMISSION_SCHEMA = "jlegal-egov-admission/v1"
-EGOV_ADMISSION_PROFILE = "J-LEGAL-OKF/0.3.0-draft"
+EGOV_ADMISSION_PROFILE = "J-LEGAL-OKF/0.4.0-draft"
 MAX_EGOV_XML_BYTES = 64 * 1024 * 1024
 
 _KANJI_DIGITS = {"〇": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
@@ -480,8 +480,11 @@ def admit_egov_xml(path: str | Path, *, law_id: str | None = None) -> EgovAdmiss
     ``jlegal validate-source`` and ``egov_xml_adapter``.  It does not infer an
     identifier from a file name, title, or local filesystem metadata.
     """
-    source_path = Path(path)
-    raw = _read_admissible_xml(source_path)
+    return admit_egov_xml_bytes(_read_admissible_xml(Path(path)), law_id=law_id)
+
+
+def admit_egov_xml_bytes(raw: bytes, *, law_id: str | None = None) -> EgovAdmission:
+    """Apply the same safe e-Gov admission to an already-read XML snapshot."""
     try:
         document = _safe_fromstring(raw)
     except DefusedXmlException as exc:

@@ -18,7 +18,7 @@ import uuid
 import yaml
 
 
-PROFILE = "J-LEGAL-OKF/0.3.0-draft"
+PROFILE = "J-LEGAL-OKF/0.4.0-draft"
 NAMESPACE = uuid.UUID("9b7b7100-8305-5e41-b8d4-e541ce517491")
 LAYERS = ("okf_format", "profile", "jori_byte_regression")
 LIMIT = 16 * 1024 * 1024
@@ -287,7 +287,7 @@ def _profile(bundle: Path, expected: dict, case: dict) -> tuple[list[str], dict[
         check(manifest.get(stem + "_sha256") == _sha(_bytes(files["canonical/" + stem + ".jsonl"])), "CANONICAL_DIGEST")
 
     bm = _json(files["manifest.json"])
-    check(bm.get("profile") == PROFILE and bm.get("schema") == "jlegal-okf-bundle/v1" and "rights" not in bm, "BUNDLE_SCHEMA")
+    check(bm.get("profile") == PROFILE and bm.get("schema") == "jlegal-okf-bundle/v3" and "rights" not in bm, "BUNDLE_SCHEMA")
     entries = bm.get("files", [])
     check(len({v["path"] for v in entries}) == len(entries) and {v["path"] for v in entries} == set(files) - {"manifest.json"}, "BUNDLE_FILE_SET")
     for entry in entries:

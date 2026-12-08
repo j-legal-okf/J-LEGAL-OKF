@@ -31,7 +31,7 @@ CATALOG = json.loads((ROOT / "examples/conformance/cases.json").read_bytes())
 MATRIX = CATALOG["cases"][0]
 SOURCE = ROOT / "examples/conformance" / MATRIX["source"]
 ORACLE = json.loads((ROOT / "examples/conformance/text-display-oracle.json").read_bytes())
-CONVERSION = {"name": "JORI Engine", "version": "0.2.0-draft", "profile": "J-LEGAL-OKF/0.3.0-draft"}
+CONVERSION = {"name": "JORI Engine", "version": "0.2.0-draft", "profile": "J-LEGAL-OKF/0.4.0-draft"}
 
 
 def _json_bytes(value):
@@ -158,7 +158,7 @@ def test_coordinated_tuple_source_structure_and_fixed_expected(matrix_bundle):
     assert manifest["adapter_version"] == "2"
     assert {n["schema"] for n in by_locator.values()} == {"jori-corpus/v3"}
     assert admit_egov_xml(SOURCE, law_id=MATRIX["official_law_id"]).report(accepted=True, receipt_verified=False)["profile"] == CONVERSION["profile"]
-    assert EXPORTER == "jlegal-okf-exporter/0.2.0-draft"
+    assert EXPORTER == "jlegal-okf-exporter/0.3.0-draft"
     assert (bundle / "references/source.xml").read_bytes() == SOURCE.read_bytes()
     assert validate_okf(bundle, verify_source=True)["source_reverified"]
     # Exact independently authored hierarchy/locators/attributes, not just text.
@@ -225,6 +225,7 @@ def test_law_title_newlines_survive_index_and_resealed_changes_fail(tmp_path, en
     ("corpus-v2", "CORPUS_SCHEMA_UNSUPPORTED"),
     ("adapter-v1", "MANIFEST_OPTIONS"),
     ("old-profile", "MANIFEST_ACQUISITION"),
+    ("previous-profile", "MANIFEST_ACQUISITION"),
     ("old-converter", "MANIFEST_ACQUISITION"),
     ("missing-conversion", "MANIFEST_ACQUISITION"),
     ("old-tuple", "MANIFEST_OPTIONS"),
@@ -243,6 +244,8 @@ def test_old_or_mixed_tuple_is_rejected_before_replay(matrix_bundle, tmp_path, m
         manifest["adapter_version"] = "1"
     if mutation in {"old-profile", "old-tuple"}:
         manifest["conversion"]["profile"] = "J-LEGAL-OKF/0.2.0-draft"
+    if mutation == "previous-profile":
+        manifest["conversion"]["profile"] = "J-LEGAL-OKF/0.3.0-draft"
     if mutation in {"old-converter", "old-tuple"}:
         manifest["conversion"]["version"] = "0.1.0-draft"
     if mutation == "missing-conversion":
