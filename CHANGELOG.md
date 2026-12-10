@@ -21,7 +21,8 @@ documents and goldens remain unchanged historical evidence.
 ### Added
 
 - `derived/relations.json` (`jlegal-relations/v1`) in every exported bundle:
-  defined terms (`D1`, `D2`) and provision references (`R1`–`R3`, `X1`, `X2`,
+  defined terms (`D1`–`D5`, each with the scope the rules assign) and
+  provision references (`R1`–`R3`, `X1`, `X2`,
   `U1`, `U2`) found by fixed rules in the embedded source XML, each bound to
   the four identifiers of a canonical node and to a code-point position in the
   source sentence. `validate-okf` reads the index strictly and rebuilds it from

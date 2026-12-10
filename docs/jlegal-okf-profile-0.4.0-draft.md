@@ -109,11 +109,19 @@ appear, every listed key is required unless the table says otherwise, and
 | Node | `law_id`, `node_id`, `version_id`, `locator`: nonempty strings equal to one canonical node on all four values. |
 | Character evidence | `path`, `start`, `end`. `path` is the nonempty list of zero-based element-child indexes from the `Law` element to a `Sentence`; comments, text and processing instructions are not counted. |
 | Structural evidence | `path` only, pointing to an `Item`. |
-| Definition | `rule_id` (`D1` or `D2`), `source` (node of the item or paragraph), `defined_term`, `evidence` (character). |
+| Definition | `rule_id` (`D1`–`D5`), `source` (node of the item, paragraph or item subdivision that holds the definition), `defined_term`, `evidence` (character), `scope`. |
+| Scope | `kind` and the keys it selects: `law` alone for the whole law; `node` with `target`, one node; `unresolved` with `surface`, the scope phrase as written (nonempty), and `reason` (`SCOPE_UNSUPPORTED` or `SCOPE_UNAVAILABLE`). |
 | Reference | `rule_id`, `source`, `surface`, `evidence` (character), `status`, and exactly one key chosen by `status`: `targets` for `resolved` (rules `R1`–`R3`), `reason` for `unresolved` (rules `R1`–`R3`, `U1`, `U2`), `citation` for `external` (rules `X1`, `X2`). |
 | Targets | A nonempty list of nodes without a repeated `node_id`, in document order. A target may carry `passages`, a nonempty list of distinct sentence paths. |
 | Citation | `law_title`, `title_start`, `title_end`, `article` (1–9999), `branch` (list of 1–9999, empty for an unbranched article); for `X2` also `end_article` and `end_branch`, which `X1` must not have. |
 | Diagnostic | `rule_id` (`D1`), `source` (node of the item), `reason` (`COLUMN_SHAPE`, `MIXED_TERM` or `EMPTY_TERM`), `evidence` (structural). |
+
+A scope records the part of the law that the rules assign to the definition. It does not
+encode that a clause beginning with 以下 applies only after its own position;
+the definition's `evidence` gives that position. `SCOPE_UNSUPPORTED` keeps a
+phrase the rules do not decide, such as a list or range of provisions;
+`SCOPE_UNAVAILABLE` means the phrase names a level, such as この章, that has no
+enclosing element of that kind.
 
 An unresolved `reason` is one of `NO_TARGET`, `AMBIGUOUS_TARGET`,
 `INACTIVE_TARGET`, `RELATIVE_NOT_CONTIGUOUS`, `PASSAGE_UNAVAILABLE`,
@@ -143,8 +151,26 @@ sentence appearing at two positions is kept as two records.
 ### Ruleset
 
 The rules are those of `src/jlegal_okf/relations.py` `extract`: definitions
-`D1` (items under a fixed definition preamble) and `D2` (one quoted term in a
-fixed sentence), with their diagnostics; references `R1` (explicit self-law),
+`D1` (items under a fixed definition preamble); `D2` (one quoted term in a
+fixed sentence naming the law itself, in a sentence directly under
+`ParagraphSentence`); `D3` (a clause 以下〔scopeにおいて〕〔単に〕「X」という。 that
+follows （, 。 or 、 and ends with the ） closing the innermost （ open at 以下, in
+a paragraph, item or item-subdivision sentence whose brackets are all
+balanced); `D4` (an item subdivision whose whole sentence is X（…をいう。）,
+optionally ending 以下同じ。 or 以下scopeにおいて同じ。 inside the bracket); and
+`D5` (a sentence scopeにおいて「X」とは、…をいう。 directly under
+`ParagraphSentence` that `D2` does not match, either because the scope is not
+the law's self name or because the explanation contains balanced brackets);
+with the `D1` diagnostics. `D1` and `D2` always have the scope `law`. For the
+others: no scope phrase (a `D3` without one, or a `D4` ending 以下同じ。) or the
+law's own self name gives `law`; この編, この章, この節, この款, この目, この条,
+この項 and この号 give the nearest enclosing part, chapter, section, subsection,
+division, article, paragraph or item; a `D4` with no 以下…同じ。 tail gives the
+subdivision itself; any other phrase is `unresolved`. The phrase is compared
+exactly as written, without trimming whitespace, so a padded この項 is
+`SCOPE_UNSUPPORTED`. A phrase that is another law type's self name, or that
+contains a bracket, means no definition is recorded. References are
+`R1` (explicit self-law),
 basic `R2` (the previous or next article, paragraph or item), `R3` (a citation
 without a law name, recorded as `SCOPE_UNCERTAIN` and never linked), `X1` and
 `X2` (another law named by its plain title: one article, two articles joined by
@@ -180,8 +206,9 @@ own claim, or a value kept from generation, never substitutes for the rebuild.
 The independent conformance checker reads the index without importing the
 producer and reports `RELATIONS_MISSING`, `RELATIONS_BYTES`,
 `RELATIONS_VERSION`, `RELATIONS_SHAPE`, `RELATIONS_SOURCE_DIGEST`,
-`RELATIONS_CORPUS_DIGEST` and `RELATIONS_BINDING`. It does not rebuild the
-index from the source XML; see [the conformance suite](conformance-suite.md).
+`RELATIONS_CORPUS_DIGEST` and `RELATIONS_BINDING`; the binding check covers
+every node in a record, including a definition's scope `target`. It does not
+rebuild the index from the source XML; see [the conformance suite](conformance-suite.md).
 
 ### Reading the index
 

@@ -372,21 +372,41 @@ recorded as unresolved; it is never linked by guesswork.
   `ruleset_provisional: true`. The plan is to fix the rules as `1` and then
   refuse `1-dev`, which would require regenerating indexes from the source
   XML. Do not keep a `1-dev` index as long-term data.
-- **Scope is part of the main provision.** Supplementary provisions,
+- **Coverage is limited to the main provision.** Supplementary provisions,
   amendment text, tables, quoted structures, and deleted or hidden elements
   with their descendants are not read. References are looked for only in
   `Sentence` elements directly under `ParagraphSentence` or `ItemSentence`, so
   sentences in item subdivisions (`Subitem1Sentence` and below) and in an
-  item's `Column` elements are not searched. Only sentences without child
-  elements are matched (`src/jlegal_okf/relations.py` `extract`).
-- **Definitions take two fixed shapes only:** `D1`, items under the fixed
-  preamble that assigns each item's term its meaning, where the item has two
-  columns; and `D2`, one quoted term in the fixed sentence of a paragraph. A
-  term followed by its definition in parentheses, as found in the subdivisions
-  of an item (for example under イ, ロ, …), matches neither shape and is not
-  extracted. Whether to add a rule for that form will be decided before the
-  rules are fixed. Definitions stated with 「この府令」 or 「この命令」 are not
-  extracted either. Terms are not completed, inferred, or scoped.
+  item's `Column` elements are not searched for references; only the
+  definition rules `D3` and `D4` read item-subdivision sentences. Only
+  sentences without child elements are matched (`src/jlegal_okf/relations.py`
+  `extract`). `D1` and `D2` check the paragraph (and `D1` the item) for
+  deletion or hiding, so a hidden `Sentence` inside an active paragraph can
+  still match them; `D3`–`D5` check the sentence, its container and every
+  ancestor.
+- **Definitions take five fixed shapes only** (`D1`–`D5`, see
+  [profile §"Ruleset"](jlegal-okf-profile-0.4.0-draft.md#ruleset)). A term
+  defined by an explanation in parentheses inside running text, such as
+  「甲（乙をいう。以下同じ。）」 in the middle of a sentence, is not extracted,
+  because where the term begins is not fixed by the text; only an item
+  subdivision whose whole sentence has that form is (`D4`). Quoted definition
+  sentences (「X」とは、…をいう。) are read only directly under
+  `ParagraphSentence`; in an item (号) or subdivision they are not extracted.
+  When a paragraph sentence defines several quoted terms
+  (「甲」とは、…をいい、「乙」とは、…をいう。), only the first is extracted (`D5`). Other wordings, such as 「以下「X」と総称する。」
+  or a sentence with child elements, are not extracted, and definitions stated
+  with 「この府令」 or 「この命令」 are not extracted either. Terms are not
+  completed or inferred.
+- **Scopes are decided by the phrase only.** A scope is the whole law, the
+  nearest enclosing element named by この編 … この号, the subdivision itself for
+  a `D4` without a scope tail, or unresolved. A scope naming a list or range
+  of provisions (for example 「この章及び第N条」) or other provisions is kept as
+  written with `SCOPE_UNSUPPORTED`, and is not expanded. The phrase is
+  compared exactly as written; whitespace is not trimmed, so a padded この項
+  is `SCOPE_UNSUPPORTED` as well. The scope does not
+  record that a 以下 clause applies only after its own position, and the
+  index does not decide which of several definitions of the same term applies
+  at a given place (`src/jlegal_okf/relations.py` `extract`).
 - **Relative references cover basic forms only.** The previous or next article,
   paragraph or item, and the previous or next article with a stated paragraph,
   item, 各項 or 各号, are resolved. Lists and ranges of paragraphs or items,
