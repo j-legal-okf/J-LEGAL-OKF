@@ -420,7 +420,7 @@ def _tokens(work: str, start: int, end: int) -> list[_Token]:
 class _Rel:
     start: int
     end: int
-    origin: str          # 前条 / 次条 / 前項 / 次項 / 前号 / 次号, or "" if unsupported origin
+    origin: str          # 前条 / 次条 / 前項 / 次項 / 前号 / 次号 / 次の各号 / 当該各号, or "" if unsupported
     supported: bool
     paragraph: int | None = None
     item: tuple[int, tuple[int, ...]] | None = None
@@ -733,8 +733,26 @@ class _Extractor:
 
         # 1. relative expressions, before splitting on commas (protects list commas).
         rel_spans: list[tuple[int, int]] = []
+        box = self.tree.parent[id(sentence)]
+        if box is not None and _name(box) == "ParagraphSentence":
+            # These phrases stand alone: no start-character restriction or chaining.
+            connectors = ("及び", "又は", "若しくは", "並びに")
+            for match in re.finditer("次の各号|当該各号", work):
+                start, end = match.span()
+                if (not _rel_terminal_ok(work, end)
+                        or work[:start].rstrip(WS).endswith(connectors)
+                        or work.startswith(connectors, end)
+                        or work.startswith("に関する", end)):
+                    continue
+                status, payload = self._resolve_rel(sentence, _Rel(start, end, match.group(), True))
+                add("R2", start, end, status, **payload)
+                rel_spans.append((start, end))
         position = 0
         while position < len(work):
+            covered = next((end for start, end in rel_spans if start <= position < end), None)
+            if covered is not None:
+                position = covered
+                continue
             rel = _parse_rel(work, position) if _rel_startable(work, position) else None
             if rel is None:
                 position += 1
@@ -942,7 +960,16 @@ class _Extractor:
         def fail(reason: str) -> tuple[str, dict]:
             return "unresolved", {"reason": reason}
 
-        if rel.origin in {"前条", "次条"}:
+        chosen: list[Element]
+        if rel.origin in {"次の各号", "当該各号"}:
+            box = self.tree.parent[id(sentence)]
+            paragraph = self.tree.parent[id(box)]
+            if paragraph is None or _name(paragraph) != "Paragraph":
+                return fail("NO_TARGET")
+            chosen = self._kids(paragraph, "Item")
+            if not chosen:
+                return fail("NO_TARGET")
+        elif rel.origin in {"前条", "次条"}:
             origin = self.tree.nearest(sentence, "Article")
             if origin is None or not any(origin is article for article in self.articles):
                 return fail("NO_TARGET")
@@ -954,7 +981,6 @@ class _Extractor:
             pair = (_num_key(target), _num_key(origin)) if rel.origin == "前条" else (_num_key(origin), _num_key(target))
             if not _contiguous(*pair):
                 return fail("RELATIVE_NOT_CONTIGUOUS")
-            chosen: list[Element]
             if rel.all_paragraphs:
                 chosen = self._kids(target, "Paragraph")
                 if not chosen:

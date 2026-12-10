@@ -385,17 +385,20 @@ def test_d1_definitions(preamble):
         Definition("D1", i2, "申請", Evidence(i2 + (1, 0, 0), 0, 2), Scope("law")),
     )
     assert result.diagnostics == ()
-    # 「各号」 is a U2-only word (plan §3.2 U2), so the preamble itself yields U2 records.
-    assert result.references and all(r.rule_id == "U2" for r in result.references)
+    s = p + (1, 0)
+    assert result.references == tuple(
+        ref("R2", p, surface, s, preamble.index(surface), "resolved", targets=tg(i1, i2))
+        for surface in ("次の各号", "当該各号")
+    )
 
 
-def test_d1_preamble_references_are_u2():
+def test_d1_preamble_references_without_items_have_no_target():
     preamble = D1_PREAMBLES[0]
     p = MP + (0, 1)
     s = p + (1, 0)
     result = extract(law(art("2", para("1", preamble))))
-    u2 = lambda surface, start: ref("U2", p, surface, s, start, "unresolved", reason="UNSUPPORTED_FORM")
-    assert result.references == (u2("次の各号に掲げる用語の意義は", 9), u2("当該各号に定めるところによる", 24))
+    r2 = lambda surface, start: ref("R2", p, surface, s, start, "unresolved", reason="NO_TARGET")
+    assert result.references == (r2("次の各号", 9), r2("当該各号", 24))
 
 
 def test_d1_diagnostics_and_ruby():
@@ -435,7 +438,7 @@ def test_two_column_items_without_the_preamble_are_ignored():
     items = col_item("1", "処分", "<Sentence>ok。</Sentence>")
     p = MP + (0, 1)
     assert extract(law(art("2", para("1", "次の各号に掲げる。", items=items)))) == refs(
-        Reference("U2", p, "次の各号に掲げる", Evidence(p + (1, 0), 0, 8), "unresolved", None, "UNSUPPORTED_FORM", None)
+        ref("R2", p, "次の各号", p + (1, 0), 0, "resolved", targets=tg(p + (2,)))
     )
 
 

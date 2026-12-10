@@ -140,12 +140,12 @@ def _expected(nodes, digests):
              "scope": {"kind": "law"}},
         ],
         "references": [
-            {"rule_id": "U2", "source": _binding(nodes, A1P1), "surface": "次の各号に掲げる用語の意義は",
-             "evidence": {"path": [1, 1, 0, 1, 1, 1, 0], "start": 9, "end": 23},
-             "status": "unresolved", "reason": "UNSUPPORTED_FORM"},
-            {"rule_id": "U2", "source": _binding(nodes, A1P1), "surface": "当該各号に定めるところによる",
-             "evidence": {"path": [1, 1, 0, 1, 1, 1, 0], "start": 24, "end": 38},
-             "status": "unresolved", "reason": "UNSUPPORTED_FORM"},
+            {"rule_id": "R2", "source": _binding(nodes, A1P1), "surface": "次の各号",
+             "evidence": {"path": [1, 1, 0, 1, 1, 1, 0], "start": 9, "end": 13},
+             "status": "resolved", "targets": [_binding(nodes, I1), _binding(nodes, I2), _binding(nodes, I3)]},
+            {"rule_id": "R2", "source": _binding(nodes, A1P1), "surface": "当該各号",
+             "evidence": {"path": [1, 1, 0, 1, 1, 1, 0], "start": 24, "end": 28},
+             "status": "resolved", "targets": [_binding(nodes, I1), _binding(nodes, I2), _binding(nodes, I3)]},
             {"rule_id": "R1", "source": _binding(nodes, A3P1), "surface": "この法律第一条",
              "evidence": {"path": [1, 1, 0, 3, 1, 1, 0], "start": 0, "end": 7},
              "status": "resolved", "targets": [_binding(nodes, A1)]},
@@ -502,7 +502,7 @@ SHAPE_CASES = [
     ("unresolved-scope-extra-key", "set", ("definitions", 0, "scope"),
      {"kind": "unresolved", "surface": "次条", "reason": "SCOPE_UNSUPPORTED", "target": None}),
     ("unknown-reference-rule", "set", ("references", 2, "rule_id"), "R9"),
-    ("unknown-reference-reason", "set", ("references", 0, "reason"), "UNKNOWN"),
+    ("unknown-reference-reason", "set", ("references",), "UNKNOWN"),
     ("unknown-diagnostic-reason", "set", ("diagnostics", 0, "reason"), "UNKNOWN"),
     ("resolved-u2", "set", ("references", 2, "rule_id"), "U2"),
     ("resolved-with-reason", "set", ("references", 2, "reason"), "NO_TARGET"),
@@ -530,7 +530,11 @@ SHAPE_CASES = [
 @pytest.mark.parametrize(("case", "operation", "path", "value"), SHAPE_CASES, ids=[case[0] for case in SHAPE_CASES])
 def test_parse_rejects_invalid_shape(compiled, case, operation, path, value):
     doc = _document(compiled)
-    if not path:
+    if case == "unknown-reference-reason":
+        reference = next((row for row in doc["references"] if row["status"] == "unresolved"), None)
+        assert reference is not None
+        reference["reason"] = value
+    elif not path:
         doc = value
     else:
         parent = doc

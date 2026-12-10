@@ -29,7 +29,7 @@ RIGHTS = {
     "redistribution_allowed": True, "commercial_use_allowed": None,
 }
 COUNTS = {"ruleset": "1-dev", "ruleset_provisional": True,
-          "definitions": 3, "resolved": 2, "external": 3, "unresolved": 3}
+          "definitions": 3, "resolved": 4, "external": 3, "unresolved": 1}
 LAW_XML = """<Law LawType="Act"><LawNum>令和元年法律第一号</LawNum><LawBody>
 <LawTitle>甲法</LawTitle><MainProvision><Chapter Num="1"><ChapterTitle>第一章</ChapterTitle>
 <Article Num="1"><ArticleTitle>第一条</ArticleTitle><Paragraph Num="1"><ParagraphNum>１</ParagraphNum>
@@ -167,7 +167,10 @@ def _mutate(document, case):
         document["definitions"][0]["defined_term"] = "別語"
     elif case == "target":
         reference = next(row for row in document["references"] if row["status"] == "resolved")
-        reference["targets"][0] = dict(document["definitions"][0]["source"])
+        replacement = next(dict(row["source"]) for row in document["definitions"]
+                           if row["source"] not in reference["targets"])
+        assert replacement != reference["targets"][0]
+        reference["targets"][0] = replacement
     elif case == "citation-title-position":
         reference = next(row for row in document["references"] if row["status"] == "external")
         reference["citation"]["title_start"] = 1
