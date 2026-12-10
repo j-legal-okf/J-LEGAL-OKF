@@ -409,7 +409,17 @@ recorded as unresolved; it is never linked by guesswork.
   at a given place (`src/jlegal_okf/relations.py` `extract`).
 - **Relative references cover basic forms only.** The previous or next article,
   paragraph or item, and the previous or next article with a stated paragraph,
-  item, 各項 or 各号, are resolved. Lists and ranges of paragraphs or items,
+  item, 各項 or 各号, are resolved. 次の各号 and 当該各号 are resolved to every
+  item of the paragraph only in a sentence directly under `ParagraphSentence`,
+  and only when the phrase is followed by a particle, comma, full stop or
+  bracket, or ends the sentence, is not immediately preceded or followed by
+  及び, 又は, 若しくは or 並びに, and is not followed by に関する. Otherwise the
+  existing records stay, usually a `U2` over the surrounding text. In an item
+  sentence they are not linked. A paragraph without items gives `NO_TARGET`;
+  if any item is deleted or hidden, the record is `INACTIVE_TARGET` and no
+  item is linked. As for every reference, text inside brackets is masked
+  before matching, so an occurrence there gets no record, and a sentence with
+  unbalanced brackets is not searched for references at all. Lists and ranges of paragraphs or items,
   前N条 / 前各項 and similar counts, an item named from 前項 or 次項, and
   本文 / ただし書 / 各号列記以外の部分 are recorded as `U2` and not linked yet. A
   citation without a law name (`R3`) is recorded as `SCOPE_UNCERTAIN` and never
