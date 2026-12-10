@@ -127,6 +127,7 @@ def test_bundle_contains_exact_canonical_relations_and_counts(tmp_path, compiled
     )
     assert document == expected
     assert raw == relations_bytes(expected) == canonical_json(expected) + b"\n"
+    assert [row["scope"] for row in document["definitions"]] == [{"kind": "law"}] * 3
     assert "ruleset_provisional" not in document
     assert len(document["diagnostics"]) == 1
     counts = _counts(document)
@@ -184,6 +185,33 @@ def _mutate(document, case):
         index = next(index for index, row in enumerate(document["references"])
                      if row.get("citation", {}).get("article") == 4)
         del document["references"][index]
+    elif case.startswith("scope-"):
+        definition = document["definitions"][0]
+        target = dict(definition["source"])
+        scopes = {
+            "scope-extra-key": {"kind": "law", "surface": "この法律"},
+            "scope-unknown-kind": {"kind": "article"},
+            "scope-unknown-reason": {"kind": "unresolved", "surface": "次章", "reason": "UNKNOWN"},
+            "scope-empty-surface": {"kind": "unresolved", "surface": "", "reason": "SCOPE_UNAVAILABLE"},
+        }
+        if case == "scope-missing":
+            del definition["scope"]
+        elif case in scopes:
+            definition["scope"] = scopes[case]
+        else:
+            definition["scope"] = {"kind": "node", "target": target}
+            if case == "scope-node-missing-key":
+                del target["locator"]
+            else:
+                changes = {
+                    "scope-node-non-string": ("locator", 1),
+                    "scope-target-unknown-node": ("node_id", "node_missing"),
+                    "scope-target-wrong-locator": ("locator", "/law/other"),
+                    "scope-target-wrong-version": ("version_id", "ver_other"),
+                    "scope-target-foreign-law": ("law_id", "law_other"),
+                }
+                key, value = changes[case]
+                target[key] = value
     else:
         raise AssertionError(case)
 
@@ -193,6 +221,17 @@ def _mutate(document, case):
     ("citation-title-position", "RELATIONS_TAMPERED"), ("end-article", "RELATIONS_TAMPERED"),
     ("ruleset", "RELATIONS_SHAPE"), ("evidence-start", "RELATIONS_TAMPERED"),
     ("ordering", "RELATIONS_SHAPE"), ("drop-enumerated-reference", "RELATIONS_TAMPERED"),
+    ("scope-missing", "RELATIONS_SHAPE"),
+    ("scope-extra-key", "RELATIONS_SHAPE"),
+    ("scope-unknown-kind", "RELATIONS_SHAPE"),
+    ("scope-unknown-reason", "RELATIONS_SHAPE"),
+    ("scope-empty-surface", "RELATIONS_SHAPE"),
+    ("scope-node-missing-key", "RELATIONS_SHAPE"),
+    ("scope-node-non-string", "RELATIONS_SHAPE"),
+    ("scope-target-unknown-node", "RELATIONS_TAMPERED"),
+    ("scope-target-wrong-locator", "RELATIONS_TAMPERED"),
+    ("scope-target-wrong-version", "RELATIONS_TAMPERED"),
+    ("scope-target-foreign-law", "RELATIONS_TAMPERED"),
 ])
 def test_rehashed_relation_changes_are_rejected(bundle, case, code):
     path = bundle / "derived/relations.json"
@@ -200,6 +239,12 @@ def test_rehashed_relation_changes_are_rejected(bundle, case, code):
     _mutate(document, case)
     _write_json(path, document)
     _rehash(bundle)
+    if case.startswith("scope-"):
+        if code == "RELATIONS_SHAPE":
+            with pytest.raises(RelationsError, match="^JLEGAL_RELATIONS_SHAPE$"):
+                parse_relations(path.read_bytes())
+        else:
+            assert parse_relations(path.read_bytes()) == document
     error = _error(code, lambda: validate_okf(bundle))
     if code == "RELATIONS_TAMPERED":
         assert error.__cause__ is None

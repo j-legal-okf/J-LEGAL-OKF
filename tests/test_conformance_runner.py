@@ -489,6 +489,7 @@ def test_unmodified_export_passes_both_relations_readers(relations_submission, t
     raw = (bundle / RELATIONS_PATH).read_bytes()
     document = relations_index.parse_relations(raw)
     assert [row["rule_id"] for row in document["definitions"]] == ["D2"]
+    assert [row["scope"] for row in document["definitions"]] == [{"kind": "law"}]
     assert [row["rule_id"] for row in document["references"]] == ["R1", "X1", "X1", "X2"]
     result = check_submission(catalog, submitted / "submission.json", tmp_path / "report")
     assert result["passed"]
@@ -515,6 +516,42 @@ def _mutate_relations(raw, mutation):
         return relations_index.relations_bytes(document)
     if mutation == "target-not-object":
         document["references"][0]["targets"] = ["node"]
+        return relations_index.relations_bytes(document)
+    if mutation.startswith("scope-"):
+        definition = document["definitions"][0]
+        target = dict(definition["source"])
+        scopes = {
+            "scope-extra-key": {"kind": "law", "surface": "この法律"},
+            "scope-unknown-kind": {"kind": "article"},
+            "scope-unknown-reason": {"kind": "unresolved", "surface": "次章", "reason": "UNKNOWN"},
+            "scope-empty-surface": {"kind": "unresolved", "surface": "", "reason": "SCOPE_UNAVAILABLE"},
+            "scope-not-object": "law",
+            "scope-node-missing-target": {"kind": "node"},
+            "scope-node-not-object": {"kind": "node", "target": "node"},
+            "scope-unresolved-extra-key": {
+                "kind": "unresolved", "surface": "次章", "reason": "SCOPE_UNSUPPORTED", "target": target,
+            },
+        }
+        if mutation == "scope-missing":
+            del definition["scope"]
+        elif mutation in scopes:
+            definition["scope"] = scopes[mutation]
+        else:
+            definition["scope"] = {"kind": "node", "target": target}
+            if mutation == "scope-node-missing-key":
+                del target["locator"]
+            else:
+                changes = {
+                    "scope-node-non-string": ("locator", 1),
+                    "scope-node-empty-string": ("locator", ""),
+                    "scope-node-passages": ("passages", [[1]]),
+                    "scope-target-unknown-node": ("node_id", "node_missing"),
+                    "scope-target-wrong-locator": ("locator", "/law/other"),
+                    "scope-target-wrong-version": ("version_id", "ver_other"),
+                    "scope-target-foreign-law": ("law_id", "law_other"),
+                }
+                key, value = changes[mutation]
+                target[key] = value
         return relations_index.relations_bytes(document)
     if mutation == "swap-references":
         records = document["references"]
@@ -574,6 +611,23 @@ def _mutate_relations(raw, mutation):
     ("document-not-object", "SHAPE", "SHAPE"),
     ("evidence-not-object", "SHAPE", "SHAPE"),
     ("target-not-object", "SHAPE", "SHAPE"),
+    ("scope-missing", "SHAPE", "SHAPE"),
+    ("scope-extra-key", "SHAPE", "SHAPE"),
+    ("scope-unknown-kind", "SHAPE", "SHAPE"),
+    ("scope-unknown-reason", "SHAPE", "SHAPE"),
+    ("scope-empty-surface", "SHAPE", "SHAPE"),
+    ("scope-not-object", "SHAPE", "SHAPE"),
+    ("scope-node-missing-target", "SHAPE", "SHAPE"),
+    ("scope-node-not-object", "SHAPE", "SHAPE"),
+    ("scope-node-missing-key", "SHAPE", "SHAPE"),
+    ("scope-node-non-string", "SHAPE", "SHAPE"),
+    ("scope-node-empty-string", "SHAPE", "SHAPE"),
+    ("scope-node-passages", "SHAPE", "SHAPE"),
+    ("scope-unresolved-extra-key", "SHAPE", "SHAPE"),
+    ("scope-target-unknown-node", "BINDING", None),
+    ("scope-target-wrong-locator", "BINDING", None),
+    ("scope-target-wrong-version", "BINDING", None),
+    ("scope-target-foreign-law", "BINDING", None),
     ("target-version", "BINDING", None),
     ("unknown-node", "BINDING", None),
     ("foreign-law", "BINDING", None),
@@ -603,6 +657,35 @@ def test_resealed_relations_mutations_against_both_readers(relations_submission,
     result = check_submission(catalog, root / "submission.json", tmp_path / "report")
     assert not result["common_passed"]
     assert result["cases"][0]["layers"]["profile"]["codes"] == [f"RELATIONS_{code}"]
+
+
+@pytest.mark.parametrize("rule,kind,reason", [
+    ("D1", "law", None),
+    ("D2", "law", None),
+    ("D3", "node", None),
+    ("D4", "unresolved", "SCOPE_UNSUPPORTED"),
+    ("D5", "unresolved", "SCOPE_UNAVAILABLE"),
+])
+def test_definition_scope_contract_accepts_valid_shapes(relations_submission, tmp_path, rule, kind, reason):
+    catalog, submitted = relations_submission
+    root = _copy(submitted, tmp_path)
+    bundle = root / "matrix/bundle"
+    path = bundle / RELATIONS_PATH
+    document = _load(path)
+    definition = document["definitions"][0]
+    definition["rule_id"] = rule
+    definition["scope"] = {"kind": kind}
+    if kind == "node":
+        definition["scope"]["target"] = dict(document["references"][0]["targets"][0])
+    elif kind == "unresolved":
+        definition["scope"].update(surface="次章", reason=reason)
+    raw = relations_index.relations_bytes(document)
+    assert relations_index.parse_relations(raw) == document
+    path.write_bytes(raw)
+    _reseal(bundle)
+    result = check_submission(catalog, root / "submission.json", tmp_path / "report")
+    assert result["common_passed"]
+    assert result["cases"][0]["layers"]["profile"]["codes"] == []
 
 
 def test_reference_producer_passes_fixed_oracle_and_new_byte_golden(tmp_path):

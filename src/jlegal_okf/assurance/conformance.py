@@ -205,6 +205,19 @@ def _relations_shape(document: object) -> None:
             require(keys(value, _RELATION_NODE_KEYS))
         require(all(text(value[key]) for key in _RELATION_NODE_KEYS))
 
+    def scope(value: object) -> None:
+        require(type(value) is dict)
+        kind = value.get("kind")
+        if kind == "law":
+            require(keys(value, {"kind"}))
+        elif kind == "node":
+            require(keys(value, {"kind", "target"}))
+            node(value["target"])
+        else:
+            require(kind == "unresolved" and keys(value, {"kind", "surface", "reason"}))
+            require(text(value["surface"]))
+            require(value["reason"] in ("SCOPE_UNSUPPORTED", "SCOPE_UNAVAILABLE"))
+
     def evidence_key(record: dict, field: str) -> tuple:
         evidence = record["evidence"]
         if field == "diagnostics":
@@ -268,7 +281,8 @@ def _relations_shape(document: object) -> None:
         for record in document[field]:
             require(type(record) is dict)
             if field == "definitions":
-                require(keys(record, common | {"defined_term"}) and record["rule_id"] in ("D1", "D2"))
+                require(keys(record, common | {"defined_term", "scope"}) and record["rule_id"] in ("D1", "D2", "D3", "D4", "D5"))
+                scope(record["scope"])
             elif field == "diagnostics":
                 require(keys(record, common | {"reason"}) and record["rule_id"] == "D1")
                 require(record["reason"] in ("COLUMN_SHAPE", "MIXED_TERM", "EMPTY_TERM"))
@@ -320,6 +334,8 @@ def _check_relations(path: Path | None, nodes: list[dict], source_sha: str, corp
     for field in ("definitions", "references", "diagnostics"):
         for record in document[field]:
             if not bound(record["source"]) or any(not bound(node) for node in record.get("targets", [])):
+                return [*errors, "RELATIONS_BINDING"]
+            if field == "definitions" and record["scope"]["kind"] == "node" and not bound(record["scope"]["target"]):
                 return [*errors, "RELATIONS_BINDING"]
     return errors
 

@@ -14,7 +14,7 @@ import xml.etree.ElementTree as StdET
 import pytest
 
 from jlegal_okf.input_limits import parse_xml
-from jlegal_okf.relations import Citation, Definition, Diagnostic, Evidence, Extraction, Reference, Target, extract
+from jlegal_okf.relations import Citation, Definition, Diagnostic, Evidence, Extraction, Reference, Scope, Target, extract
 
 MP = (1, 1)  # MainProvision when LawTitle is present
 
@@ -381,8 +381,8 @@ def test_d1_definitions(preamble):
     i1, i2 = p + (2,), p + (3,)
     result = extract(law(art("2", para("1", preamble, items=items))))
     assert result.definitions == (
-        Definition("D1", i1, "処分", Evidence(i1 + (1, 0, 0), 0, 2)),
-        Definition("D1", i2, "申請", Evidence(i2 + (1, 0, 0), 0, 2)),
+        Definition("D1", i1, "処分", Evidence(i1 + (1, 0, 0), 0, 2), Scope("law")),
+        Definition("D1", i2, "申請", Evidence(i2 + (1, 0, 0), 0, 2), Scope("law")),
     )
     assert result.diagnostics == ()
     # 「各号」 is a U2-only word (plan §3.2 U2), so the preamble itself yields U2 records.
@@ -416,8 +416,8 @@ def test_d1_diagnostics_and_ruby():
     result = extract(law(art("2", para("1", D1_PREAMBLES[0], items=items))))
     assert Extraction(result.definitions, (), result.diagnostics) == Extraction(
         (
-            Definition("D1", item_path(1), "処分", Evidence(item_path(1) + (1, 0, 0), 0, 2)),
-            Definition("D1", item_path(8), "丁", Evidence(item_path(8) + (1, 0, 0), 0, 1)),
+            Definition("D1", item_path(1), "処分", Evidence(item_path(1) + (1, 0, 0), 0, 2), Scope("law")),
+            Definition("D1", item_path(8), "丁", Evidence(item_path(8) + (1, 0, 0), 0, 1), Scope("law")),
         ),
         (),
         (
@@ -448,7 +448,7 @@ def test_d2_and_its_rejections():
     )
     p = MP + (0, 1)
     assert extract(law(art("2", para("1", *sentences)))) == Extraction(
-        (Definition("D2", p, "行政指導", Evidence(p + (1, 0), 9, 13)),), (), ()
+        (Definition("D2", p, "行政指導", Evidence(p + (1, 0), 9, 13), Scope("law")),), (), ()
     )
 
 
@@ -456,7 +456,7 @@ def test_d2_for_a_cabinet_order():
     p = MP + (0, 1)
     sentence = "この政令において「命令」とは、命令をいう。"
     assert extract(law(art("2", para("1", sentence)), law_type="CabinetOrder")) == Extraction(
-        (Definition("D2", p, "命令", Evidence(p + (1, 0), 9, 11)),), (), ()
+        (Definition("D2", p, "命令", Evidence(p + (1, 0), 9, 11), Scope("law")),), (), ()
     )
 
 
@@ -466,8 +466,8 @@ def test_same_term_twice_and_deleted_ancestor():
     p1, p2 = MP + (0, 1), MP + (1, 1)
     assert extract(law(main)) == Extraction(
         (
-            Definition("D2", p1, "処分", Evidence(p1 + (1, 0), 9, 11)),
-            Definition("D2", p2, "処分", Evidence(p2 + (1, 0), 9, 11)),
+            Definition("D2", p1, "処分", Evidence(p1 + (1, 0), 9, 11), Scope("law")),
+            Definition("D2", p2, "処分", Evidence(p2 + (1, 0), 9, 11), Scope("law")),
         ),
         (),
         (),
@@ -551,10 +551,10 @@ def test_whitespace_set_excludes_nbsp():
     p = MP + (0, 1)
     i1 = p + (2,)
     result = extract(law(art("2", para("1", D1_PREAMBLES[0], items=items))))
-    assert result.definitions == (Definition("D1", i1, "\u00a0", Evidence(i1 + (1, 0, 0), 0, 1)),)
+    assert result.definitions == (Definition("D1", i1, "\u00a0", Evidence(i1 + (1, 0, 0), 0, 1), Scope("law")),)
     assert result.diagnostics == ()
     d2 = extract(law(art("2", para("1", "この法律において「\u00a0」とは、\u00a0をいう。", "この法律において「\u3000」とは、指導をいう。"))))
-    assert d2.definitions == (Definition("D2", p, "\u00a0", Evidence(p + (1, 0), 9, 10)),)
+    assert d2.definitions == (Definition("D2", p, "\u00a0", Evidence(p + (1, 0), 9, 10), Scope("law")),)
 
 
 def test_very_long_num_attributes_are_valid_and_contiguous():

@@ -15,7 +15,7 @@ from xml.etree.ElementTree import Element
 from .egov import _local, _walk_structure
 from .errors import JLegalError
 from .model import LegalNode, NodeKind, canonical_json, node_identifier
-from .relations import Evidence, Path, _Tree, _children, extract
+from .relations import Evidence, Path, Scope, _Tree, _children, extract
 
 
 RELATIONS_SCHEMA = "jlegal-relations/v1"
@@ -40,6 +40,7 @@ _REASONS = {
     "UNSUPPORTED_FORM", "LAW_TYPE_MISMATCH",
 }
 _DIAGNOSTIC_REASONS = {"COLUMN_SHAPE", "MIXED_TERM", "EMPTY_TERM"}
+_SCOPE_REASONS = {"SCOPE_UNSUPPORTED", "SCOPE_UNAVAILABLE"}
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _SHAPE = "JLEGAL_RELATIONS_SHAPE"
 _BYTES = "JLEGAL_RELATIONS_BYTES"
@@ -111,6 +112,18 @@ def _character_evidence(evidence: Evidence) -> dict[str, Any]:
     return {"path": list(evidence.path), "start": evidence.start, "end": evidence.end}
 
 
+def _scope_object(bound: dict[Path, LegalNode], scope: Scope) -> dict[str, Any]:
+    if scope.kind == "law":
+        return {"kind": "law"}
+    if scope.kind == "node":
+        if scope.path is None:
+            raise RelationsError(_SHAPE)
+        return {"kind": "node", "target": _node_object(bound, scope.path)}
+    if scope.kind == "unresolved":
+        return {"kind": "unresolved", "surface": scope.surface, "reason": scope.reason}
+    raise RelationsError(_SHAPE)
+
+
 def build_relations(
     law: Element, nodes: Sequence[LegalNode], *, source_sha256: str, corpus_sha256: str,
 ) -> dict[str, Any]:
@@ -123,6 +136,7 @@ def build_relations(
             "source": _node_object(bound, record.owner),
             "defined_term": record.term,
             "evidence": _character_evidence(record.evidence),
+            "scope": _scope_object(bound, record.scope),
         }
         for record in extraction.definitions
     ]
@@ -248,11 +262,28 @@ def _evidence(value: Any, *, structural: bool = False) -> None:
 
 
 def _definition(value: Any) -> None:
-    _keys(value, {"rule_id", "source", "defined_term", "evidence"})
-    _choice(value["rule_id"], {"D1", "D2"})
+    _keys(value, {"rule_id", "source", "defined_term", "evidence", "scope"})
+    _choice(value["rule_id"], {"D1", "D2", "D3", "D4", "D5"})
     _node(value["source"])
     _string(value["defined_term"])
     _evidence(value["evidence"])
+    _scope(value["scope"])
+
+
+def _scope(value: Any) -> None:
+    if not isinstance(value, dict):
+        raise RelationsError(_SHAPE)
+    kind = value.get("kind")
+    _choice(kind, {"law", "node", "unresolved"})
+    if kind == "law":
+        _keys(value, {"kind"})
+    elif kind == "node":
+        _keys(value, {"kind", "target"})
+        _node(value["target"])
+    else:
+        _keys(value, {"kind", "surface", "reason"})
+        _string(value["surface"])
+        _choice(value["reason"], _SCOPE_REASONS)
 
 
 def _citation(value: Any, rule: str, start: int) -> None:

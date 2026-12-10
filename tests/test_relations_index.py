@@ -11,8 +11,10 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
+from jlegal_okf.assurance import conformance
 from jlegal_okf.egov import admit_egov_xml, egov_xml_adapter
 from jlegal_okf.errors import JLegalError
+from jlegal_okf.legal_okf import export_okf, validate_okf
 from jlegal_okf.model import NodeKind, canonical_json
 from jlegal_okf.pipeline import compile_corpus, read_jsonl
 from jlegal_okf.relations_index import (
@@ -56,6 +58,27 @@ I3 = "/law/root/main_provision/u-193b76a67d162091-lawbody-1-mainprovision-1/chap
 A2P1 = "/law/root/main_provision/u-193b76a67d162091-lawbody-1-mainprovision-1/chapter/chapter-1/article/article-2/paragraph/paragraph-1"
 A2P2 = "/law/root/main_provision/u-193b76a67d162091-lawbody-1-mainprovision-1/chapter/chapter-1/article/article-2/paragraph/paragraph-2"
 A3P1 = "/law/root/main_provision/u-193b76a67d162091-lawbody-1-mainprovision-1/chapter/chapter-1/article/article-3/paragraph/paragraph-1"
+
+SCOPE_XML = """<Law LawType="Act"><LawNum>令和元年法律第一号</LawNum><LawBody>
+<LawTitle>甲法</LawTitle><MainProvision><Chapter Num="1"><ChapterTitle>第一章</ChapterTitle>
+<Article Num="1"><ArticleTitle>第一条</ArticleTitle><Paragraph Num="1"><ParagraphNum>１</ParagraphNum>
+<ParagraphSentence>
+<Sentence>処理（以下「作業」という。）を行う。</Sentence>
+<Sentence>資料（以下この章において単に「記録」という。）を残す。</Sentence>
+<Sentence>この法律において「申出」とは、通知（口頭を含む。）をいう。</Sentence>
+<Sentence>この項において、「資料」とは、記録（控えを含む。）をいう。</Sentence>
+<Sentence>次条において「予定」とは、将来の作業をいう。</Sentence>
+<Sentence>この節において「案内」とは、手続を知らせる行為をいう。</Sentence>
+</ParagraphSentence>
+<Item Num="1"><ItemTitle>一</ItemTitle><ItemSentence><Sentence>各区分を定める。</Sentence></ItemSentence>
+<Subitem1 Num="1"><Subitem1Title>イ</Subitem1Title><Subitem1Sentence><Sentence>窓口（申請を受ける場所をいう。）</Sentence></Subitem1Sentence></Subitem1>
+<Subitem1 Num="2"><Subitem1Title>ロ</Subitem1Title><Subitem1Sentence><Sentence>担当（申請を扱う者をいう。以下同じ。）</Sentence></Subitem1Sentence></Subitem1>
+<Subitem1 Num="3"><Subitem1Title>ハ</Subitem1Title><Subitem1Sentence><Sentence>受付（申請を受ける行為をいう。以下この条において同じ。）</Sentence></Subitem1Sentence></Subitem1>
+</Item></Paragraph></Article></Chapter></MainProvision></LawBody></Law>"""
+CHAPTER = "/law/root/main_provision/u-193b76a67d162091-lawbody-1-mainprovision-1/chapter/chapter-1"
+SUBITEM1 = "/law/root/main_provision/u-193b76a67d162091-lawbody-1-mainprovision-1/chapter/chapter-1/article/article-1/paragraph/paragraph-1/item/item-1/subitem/subitem-1"
+SUBITEM2 = "/law/root/main_provision/u-193b76a67d162091-lawbody-1-mainprovision-1/chapter/chapter-1/article/article-1/paragraph/paragraph-1/item/item-1/subitem/subitem-2"
+SUBITEM3 = "/law/root/main_provision/u-193b76a67d162091-lawbody-1-mainprovision-1/chapter/chapter-1/article/article-1/paragraph/paragraph-1/item/item-1/subitem/subitem-3"
 
 
 def _compile(tmp_path, xml=LAW_XML, *, stem="bare"):
@@ -107,11 +130,14 @@ def _expected(nodes, digests):
         **digests,
         "definitions": [
             {"rule_id": "D1", "source": _binding(nodes, I1), "defined_term": "処分",
-             "evidence": {"path": [1, 1, 0, 1, 1, 2, 1, 0, 0], "start": 0, "end": 2}},
+             "evidence": {"path": [1, 1, 0, 1, 1, 2, 1, 0, 0], "start": 0, "end": 2},
+             "scope": {"kind": "law"}},
             {"rule_id": "D1", "source": _binding(nodes, I2), "defined_term": "申請",
-             "evidence": {"path": [1, 1, 0, 1, 1, 3, 1, 0, 0], "start": 0, "end": 2}},
+             "evidence": {"path": [1, 1, 0, 1, 1, 3, 1, 0, 0], "start": 0, "end": 2},
+             "scope": {"kind": "law"}},
             {"rule_id": "D2", "source": _binding(nodes, A2P1), "defined_term": "手続",
-             "evidence": {"path": [1, 1, 0, 2, 1, 1, 0], "start": 9, "end": 11}},
+             "evidence": {"path": [1, 1, 0, 2, 1, 1, 0], "start": 9, "end": 11},
+             "scope": {"kind": "law"}},
         ],
         "references": [
             {"rule_id": "U2", "source": _binding(nodes, A1P1), "surface": "次の各号に掲げる用語の意義は",
@@ -153,6 +179,101 @@ def test_build_binds_every_record_to_compiled_corpus(compiled):
     assert _document(compiled) == _expected(nodes, digests)
     raw_versions = {node.locator: node.version_id for node in egov_xml_adapter(source, {"law_id": LAW_ID}).nodes}
     assert all(node.version_id != raw_versions[node.locator] for node in nodes)
+
+
+def test_scope_definitions_bind_roundtrip_and_export(tmp_path):
+    compiled = _compile(tmp_path, SCOPE_XML, stem="scopes")
+    source, _, nodes, digests = compiled
+    document = _document(compiled)
+    expected = [
+        {"rule_id": "D3", "source": _binding(nodes, A1P1), "defined_term": "作業",
+         "evidence": {"path": [1, 1, 0, 1, 1, 1, 0], "start": 6, "end": 8},
+         "scope": {"kind": "law"}},
+        {"rule_id": "D3", "source": _binding(nodes, A1P1), "defined_term": "記録",
+         "evidence": {"path": [1, 1, 0, 1, 1, 1, 1], "start": 15, "end": 17},
+         "scope": {"kind": "node", "target": _binding(nodes, CHAPTER)}},
+        {"rule_id": "D5", "source": _binding(nodes, A1P1), "defined_term": "申出",
+         "evidence": {"path": [1, 1, 0, 1, 1, 1, 2], "start": 9, "end": 11},
+         "scope": {"kind": "law"}},
+        {"rule_id": "D5", "source": _binding(nodes, A1P1), "defined_term": "資料",
+         "evidence": {"path": [1, 1, 0, 1, 1, 1, 3], "start": 9, "end": 11},
+         "scope": {"kind": "node", "target": _binding(nodes, A1P1)}},
+        {"rule_id": "D5", "source": _binding(nodes, A1P1), "defined_term": "予定",
+         "evidence": {"path": [1, 1, 0, 1, 1, 1, 4], "start": 7, "end": 9},
+         "scope": {"kind": "unresolved", "surface": "次条", "reason": "SCOPE_UNSUPPORTED"}},
+        {"rule_id": "D5", "source": _binding(nodes, A1P1), "defined_term": "案内",
+         "evidence": {"path": [1, 1, 0, 1, 1, 1, 5], "start": 8, "end": 10},
+         "scope": {"kind": "unresolved", "surface": "この節", "reason": "SCOPE_UNAVAILABLE"}},
+        {"rule_id": "D4", "source": _binding(nodes, SUBITEM1), "defined_term": "窓口",
+         "evidence": {"path": [1, 1, 0, 1, 1, 2, 2, 1, 0], "start": 0, "end": 2},
+         "scope": {"kind": "node", "target": _binding(nodes, SUBITEM1)}},
+        {"rule_id": "D4", "source": _binding(nodes, SUBITEM2), "defined_term": "担当",
+         "evidence": {"path": [1, 1, 0, 1, 1, 2, 3, 1, 0], "start": 0, "end": 2},
+         "scope": {"kind": "law"}},
+        {"rule_id": "D4", "source": _binding(nodes, SUBITEM3), "defined_term": "受付",
+         "evidence": {"path": [1, 1, 0, 1, 1, 2, 4, 1, 0], "start": 0, "end": 2},
+         "scope": {"kind": "node", "target": _binding(nodes, A1)}},
+    ]
+    assert document["definitions"] == expected
+    assert parse_relations(relations_bytes(document)) == document
+    artifacts = tmp_path / "scopes-corpus"
+    bundle = Path(export_okf(
+        artifacts / "corpus.jsonl", artifacts / "manifest.json", tmp_path / "scopes-bundle",
+        source=source,
+    )["bundle"])
+    relations = bundle / "derived/relations.json"
+    assert parse_relations(relations.read_bytes()) == document
+    assert validate_okf(bundle)["relations"]["definitions"] == 9
+    _assert_bundle_conformance(tmp_path, source, nodes, digests, artifacts, bundle)
+
+
+def _assert_bundle_conformance(tmp_path, source, nodes, digests, artifacts, bundle):
+    # The definition oracle above is handwritten; the temporary catalog needs
+    # the compiled node metadata to check the rest of the exported bundle.
+    records = [node.to_dict() for node in nodes]
+    locators = {node["node_id"]: node["locator"] for node in records}
+    oracle = {
+        key: records[0][key]
+        for key in ("jurisdiction", "authority", "law_number_key", "source_law_key", "temporal")
+    }
+    oracle["nodes"] = [
+        {
+            **{key: node[key] for key in ("locator", "kind", "depth", "ordinal", "branch", "heading", "label", "text", "attributes")},
+            "parent_locator": locators.get(node["parent_id"]),
+        }
+        for node in records
+    ]
+    oracle_raw = canonical_json(oracle) + b"\n"
+    (tmp_path / "scope-expected.json").write_bytes(oracle_raw)
+    manifest = json.loads((artifacts / "manifest.json").read_bytes())
+    case = {
+        "id": "scopes", "method": "artifact", "source": source.name,
+        "source_sha256": digests["source_sha256"], "official_law_id": LAW_ID,
+        "corpus_id": manifest["corpus_id"], "converted_at": manifest["converted_at"],
+        "expected": "scope-expected.json", "expected_sha256": hashlib.sha256(oracle_raw).hexdigest(),
+    }
+    catalog = {
+        "schema": "jlegal-conformance-catalog/v1", "requirements": "scope-requirements.json",
+        "cases": [case],
+    }
+    submission = {
+        "schema": "jlegal-conformance-submission/v1",
+        "cases": [{
+            "id": "scopes", "source": source.name, "source_sha256": digests["source_sha256"],
+            "official_law_id": LAW_ID, "outcome": "artifacts", "bundle": bundle.name,
+        }],
+    }
+    for name, value in (
+        ("scope-requirements.json", {"schema": "jlegal-conformance-requirements/v1", "requirements": []}),
+        ("scope-catalog.json", catalog), ("scope-submission.json", submission),
+    ):
+        (tmp_path / name).write_bytes(canonical_json(value) + b"\n")
+    result = conformance.check_submission(
+        tmp_path / "scope-catalog.json", tmp_path / "scope-submission.json", tmp_path / "scope-report",
+    )
+    assert result["passed"]
+    assert result["errors"] == []
+    assert all(layer["codes"] == [] for layer in result["cases"][0]["layers"].values())
 
 
 def test_adapter_preserves_depth_first_locator_sequence(compiled):
@@ -351,6 +472,35 @@ SHAPE_CASES = [
     ("uppercase-source-digest", "set", ("source_sha256",), "A" * 64),
     ("uppercase-corpus-digest", "set", ("corpus_sha256",), "F" * 64),
     ("unknown-definition-rule", "set", ("definitions", 0, "rule_id"), "D9"),
+    ("missing-definition-scope", "delete", ("definitions", 0, "scope"), None),
+    ("null-definition-scope", "set", ("definitions", 0, "scope"), None),
+    ("missing-scope-kind", "set", ("definitions", 0, "scope"), {}),
+    ("unknown-scope-kind", "set", ("definitions", 0, "scope"), {"kind": "future"}),
+    ("law-scope-extra-key", "set", ("definitions", 0, "scope"), {"kind": "law", "target": None}),
+    ("node-scope-missing-target", "set", ("definitions", 0, "scope"), {"kind": "node"}),
+    ("node-scope-null-target", "set", ("definitions", 0, "scope"), {"kind": "node", "target": None}),
+    ("node-scope-missing-identifier", "set", ("definitions", 0, "scope"),
+     {"kind": "node", "target": {"law_id": "law", "node_id": "node", "locator": "/law/root"}}),
+    ("node-scope-empty-identifier", "set", ("definitions", 0, "scope"),
+     {"kind": "node", "target": {"law_id": "law", "node_id": "node", "version_id": "", "locator": "/law/root"}}),
+    ("node-scope-nonstring-identifier", "set", ("definitions", 0, "scope"),
+     {"kind": "node", "target": {"law_id": "law", "node_id": "node", "version_id": False, "locator": "/law/root"}}),
+    ("node-scope-passages", "set", ("definitions", 0, "scope"),
+     {"kind": "node", "target": {"law_id": "law", "node_id": "node", "version_id": "version", "locator": "/law/root", "passages": [[1]]}}),
+    ("node-scope-extra-key", "set", ("definitions", 0, "scope"),
+     {"kind": "node", "target": {"law_id": "law", "node_id": "node", "version_id": "version", "locator": "/law/root"}, "surface": "この条"}),
+    ("unresolved-scope-missing-surface", "set", ("definitions", 0, "scope"),
+     {"kind": "unresolved", "reason": "SCOPE_UNSUPPORTED"}),
+    ("unresolved-scope-empty-surface", "set", ("definitions", 0, "scope"),
+     {"kind": "unresolved", "surface": "", "reason": "SCOPE_UNSUPPORTED"}),
+    ("unresolved-scope-nonstring-surface", "set", ("definitions", 0, "scope"),
+     {"kind": "unresolved", "surface": False, "reason": "SCOPE_UNSUPPORTED"}),
+    ("unresolved-scope-missing-reason", "set", ("definitions", 0, "scope"),
+     {"kind": "unresolved", "surface": "次条"}),
+    ("unresolved-scope-unknown-reason", "set", ("definitions", 0, "scope"),
+     {"kind": "unresolved", "surface": "次条", "reason": "UNKNOWN"}),
+    ("unresolved-scope-extra-key", "set", ("definitions", 0, "scope"),
+     {"kind": "unresolved", "surface": "次条", "reason": "SCOPE_UNSUPPORTED", "target": None}),
     ("unknown-reference-rule", "set", ("references", 2, "rule_id"), "R9"),
     ("unknown-reference-reason", "set", ("references", 0, "reason"), "UNKNOWN"),
     ("unknown-diagnostic-reason", "set", ("diagnostics", 0, "reason"), "UNKNOWN"),

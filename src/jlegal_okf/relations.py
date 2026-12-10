@@ -9,9 +9,10 @@ input.  Binding the results to canonical nodes and writing
 
 The rules are the stage-1 subset of the J-LEGAL-OKF relations plan:
 
-* definitions ``D1`` (items under a fixed definition preamble) and ``D2``
-  (one quoted term in a fixed sentence), with diagnostics ``COLUMN_SHAPE``,
-  ``MIXED_TERM`` and ``EMPTY_TERM``;
+* definitions ``D1`` (items under a fixed definition preamble), ``D2``
+  (one quoted term in a fixed sentence), ``D3`` (parenthetical aliases),
+  ``D4`` (subitem definitions) and ``D5`` (scoped quoted definitions), with
+  diagnostics ``COLUMN_SHAPE``, ``MIXED_TERM`` and ``EMPTY_TERM`` for ``D1``;
 * references ``R1`` (explicit self-law), basic ``R2`` (previous/next
   article, paragraph or item), ``R3`` (law name omitted; recorded as
   ``SCOPE_UNCERTAIN`` only), ``X1``/``X2`` (another law named by a plain
@@ -71,11 +72,20 @@ class Citation:
 
 
 @dataclass(frozen=True)
+class Scope:
+    kind: str
+    path: Path | None = None
+    surface: str | None = None
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
 class Definition:
     rule_id: str
     owner: Path
     term: str
     evidence: Evidence
+    scope: Scope
 
 
 @dataclass(frozen=True)
@@ -120,6 +130,21 @@ SELF_NAMES = {
 # Recognised in references only; never admitted for definitions.
 _UNSUPPORTED_SELF_NAMES = ("この府令", "この命令")
 _ALL_SELF_NAMES = tuple(SELF_NAMES.values()) + _UNSUPPORTED_SELF_NAMES
+
+_SCOPE_TAGS = {
+    "この編": "Part",
+    "この章": "Chapter",
+    "この節": "Section",
+    "この款": "Subsection",
+    "この目": "Division",
+    "この条": "Article",
+    "この項": "Paragraph",
+    "この号": "Item",
+}
+_SUBITEM_TAGS = {f"Subitem{level}" for level in range(1, 11)}
+_DEFINITION_SENTENCE_TAGS = {"ParagraphSentence", "ItemSentence"} | {
+    f"{tag}Sentence" for tag in _SUBITEM_TAGS
+}
 
 _BRACKETS = {"「": "」", "『": "』", "（": "）", "(": ")", "【": "】", "［": "］", "[": "]"}
 _CLOSERS = set(_BRACKETS.values())
@@ -341,6 +366,18 @@ def _mask_brackets(text: str) -> str | None:
     return "".join(out)
 
 
+def _bracket_pairs(text: str) -> dict[int, int]:
+    """Opening-to-closing offsets in text already checked by _mask_brackets."""
+    pairs: dict[int, int] = {}
+    stack: list[int] = []
+    for index, char in enumerate(text):
+        if char in _BRACKETS:
+            stack.append(index)
+        elif char in _CLOSERS:
+            pairs[stack.pop()] = index
+    return pairs
+
+
 _SELF_ALT = "|".join(_ALL_SELF_NAMES)
 _TOKEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("self", re.compile(f"(?:{_SELF_ALT})の?{_T}")),
@@ -524,12 +561,17 @@ class _Extractor:
     # -- definitions --------------------------------------------------------------
 
     def definitions_pass(self) -> None:
-        if self.main is None or self.self_name is None:
+        if self.main is None:
             return
-        name = re.escape(self.self_name)
-        d1 = re.compile(f"{name}において、?次の各号に掲げる用語の意義は、?(?:それぞれ)?当該各号に定めるところによる。")
         bad = "".join(re.escape(char) for char in list(_BRACKETS) + list(_CLOSERS))
-        d2 = re.compile(f"{name}において、?「([^{bad}]+)」とは、?([^{bad}]+)をいう。")
+        d1 = d2 = None
+        if self.self_name is not None:
+            name = re.escape(self.self_name)
+            d1 = re.compile(f"{name}において、?次の各号に掲げる用語の意義は、?(?:それぞれ)?当該各号に定めるところによる。")
+            d2 = re.compile(f"{name}において、?「([^{bad}]+)」とは、?([^{bad}]+)をいう。")
+        d3 = re.compile(f"以下(?:([^{bad}]+)において)?(?:単に)?「([^{bad}]+)」という。）")
+        d4 = re.compile(f".+をいう。(以下(?:([^{bad}]+)において)?同じ。)?", re.DOTALL)
+        d5 = re.compile(f"([^{bad}]+)において、?「([^{bad}]+)」とは、?(.+)をいう。", re.DOTALL)
         for paragraph in self.main.iter():
             if not isinstance(paragraph.tag, str) or _name(paragraph) != "Paragraph" or not self._in_scope_node(paragraph):
                 continue
@@ -539,15 +581,89 @@ class _Extractor:
             sentences = _children(sentence_box)
             if len(sentences) == 1 and _name(sentences[0]) == "Sentence":
                 text = _simple_text(sentences[0])
-                if text is not None and d1.fullmatch(text):
+                if text is not None and d1 is not None and d1.fullmatch(text):
                     self._d1_items(paragraph)
             for sentence in sentences:
                 if _name(sentence) != "Sentence":
                     continue
                 text = _simple_text(sentence)
-                match = d2.fullmatch(text) if text is not None else None
+                match = d2.fullmatch(text) if text is not None and d2 is not None else None
                 if match and match.group(1).strip(WS) and match.group(2).strip(WS):
-                    self.definitions.append(Definition("D2", self._p(paragraph), match.group(1), Evidence(self._p(sentence), match.start(1), match.end(1))))
+                    self.definitions.append(Definition("D2", self._p(paragraph), match.group(1), Evidence(self._p(sentence), match.start(1), match.end(1)), Scope("law")))
+                elif match is None and text is not None and self._in_scope(sentence):
+                    self._d5_sentence(paragraph, sentence, text, d5)
+        for box in self.main.iter():
+            if not isinstance(box.tag, str) or _name(box) not in _DEFINITION_SENTENCE_TAGS:
+                continue
+            sentences = _children(box)
+            for sentence in sentences:
+                if _name(sentence) != "Sentence" or not self._in_scope(sentence):
+                    continue
+                text = _simple_text(sentence)
+                if text is None or _mask_brackets(text) is None:
+                    continue
+                pairs = _bracket_pairs(text)
+                self._d3_sentence(sentence, text, pairs, d3)
+                subitem = self.tree.parent[id(box)]
+                if (
+                    len(sentences) == 1
+                    and subitem is not None
+                    and _name(subitem) in _SUBITEM_TAGS
+                    and _name(box) == f"{_name(subitem)}Sentence"
+                ):
+                    self._d4_sentence(subitem, sentence, text, pairs, d4)
+
+    def _definition_scope(self, surface: str | None, sentence: Element) -> Scope | None:
+        if surface is None or surface == self.self_name:
+            return Scope("law")
+        if not surface or surface in _ALL_SELF_NAMES or any(char in _BRACKETS or char in _CLOSERS for char in surface):
+            return None
+        tag = _SCOPE_TAGS.get(surface)
+        if tag is None:
+            return Scope("unresolved", surface=surface, reason="SCOPE_UNSUPPORTED")
+        ancestor = self.tree.nearest(sentence, tag)
+        if ancestor is None:
+            return Scope("unresolved", surface=surface, reason="SCOPE_UNAVAILABLE")
+        return Scope("node", path=self._p(ancestor))
+
+    def _d3_sentence(self, sentence: Element, text: str, pairs: dict[int, int], pattern: re.Pattern[str]) -> None:
+        for match in pattern.finditer(text):
+            if match.start() == 0 or text[match.start() - 1] not in "（。、":
+                continue
+            opened = [start for start, end in pairs.items() if start < match.start() < end]
+            if not opened:
+                continue
+            innermost = max(opened)
+            if text[innermost] != "（" or pairs[innermost] != match.end() - 1 or not match.group(2).strip(WS):
+                continue
+            scope = self._definition_scope(match.group(1), sentence)
+            if scope is not None:
+                self.definitions.append(Definition("D3", self._p(self._owner(sentence)), match.group(2), Evidence(self._p(sentence), match.start(2), match.end(2)), scope))
+
+    def _d4_sentence(self, subitem: Element, sentence: Element, text: str, pairs: dict[int, int], pattern: re.Pattern[str]) -> None:
+        opening = text.find("（")
+        term = text[:opening] if opening >= 0 else ""
+        if not term.strip(WS) or any(char in _BRACKETS or char in _CLOSERS for char in term) or pairs.get(opening) != len(text) - 1:
+            return
+        body = text[opening + 1:-1]
+        match = pattern.fullmatch(body)
+        if match is None or _mask_brackets(body) is None:
+            return
+        scope = (
+            Scope("node", path=self._p(subitem))
+            if match.group(1) is None
+            else self._definition_scope(match.group(2), sentence)
+        )
+        if scope is not None:
+            self.definitions.append(Definition("D4", self._p(subitem), term, Evidence(self._p(sentence), 0, opening), scope))
+
+    def _d5_sentence(self, paragraph: Element, sentence: Element, text: str, pattern: re.Pattern[str]) -> None:
+        match = pattern.fullmatch(text)
+        if match is None or not match.group(2).strip(WS) or not match.group(3).strip(WS) or _mask_brackets(match.group(3)) is None:
+            return
+        scope = self._definition_scope(match.group(1), sentence)
+        if scope is not None:
+            self.definitions.append(Definition("D5", self._p(paragraph), match.group(2), Evidence(self._p(sentence), match.start(2), match.end(2)), scope))
 
     def _in_scope_node(self, element: Element) -> bool:
         return not _flag(element) and self._in_scope(element)
@@ -578,7 +694,7 @@ class _Extractor:
                     elif not text.strip(WS):
                         reason = "EMPTY_TERM"
                     else:
-                        self.definitions.append(Definition("D1", self._p(item), text, Evidence(self._p(first_sentence), 0, len(text))))
+                        self.definitions.append(Definition("D1", self._p(item), text, Evidence(self._p(first_sentence), 0, len(text)), Scope("law")))
             if reason:
                 self.diagnostics.append(Diagnostic("D1", self._p(item), reason, Evidence(self._p(item), None, None)))
 
