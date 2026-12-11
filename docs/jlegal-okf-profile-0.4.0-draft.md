@@ -171,9 +171,11 @@ exactly as written, without trimming whitespace, so a padded この項 is
 `SCOPE_UNSUPPORTED`. A phrase that is another law type's self name, or that
 contains a bracket, means no definition is recorded. References are
 `R1` (explicit self-law),
-basic `R2` (the previous or next article, paragraph or item, and 次の各号 or
-当該各号 in a sentence directly under `ParagraphSentence`, meaning every item of
-that paragraph), `R3` (a citation
+`R2` (the previous or next article, paragraph or item; after 前条 or 次条, a
+stated paragraph or item, 各項 or 各号, or a list or range of paragraphs or of
+items; after 前項 or 次項, 各号, an item, or a list or range of items, each list
+linked only as a whole; and 次の各号 or 当該各号 in a sentence directly under
+`ParagraphSentence`, meaning every item of that paragraph), `R3` (a citation
 without a law name, recorded as `SCOPE_UNCERTAIN` and never linked), `X1` and
 `X2` (another law named by its plain title: one article, two articles joined by
 及び, or a range), `U1` (needs context) and `U2` (recognised but not

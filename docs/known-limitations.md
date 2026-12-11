@@ -407,9 +407,28 @@ recorded as unresolved; it is never linked by guesswork.
   record that a 以下 clause applies only after its own position, and the
   index does not decide which of several definitions of the same term applies
   at a given place (`src/jlegal_okf/relations.py` `extract`).
-- **Relative references cover basic forms only.** The previous or next article,
-  paragraph or item, and the previous or next article with a stated paragraph,
-  item, 各項 or 各号, are resolved. 次の各号 and 当該各号 are resolved to every
+- **Relative references cover basic forms, lists and ranges only.** The previous
+  or next article, paragraph or item, and the previous or next article with a
+  stated paragraph, item, 各項 or 各号, are resolved. After 前条 or 次条, a list
+  or range of paragraphs (前条第一項、第二項及び第四項, 前条第二項から第四項まで),
+  第N項各号, and a list or range of items after one stated paragraph, or without
+  a paragraph when the article has exactly one, are resolved; after 前項 or 次項,
+  各号, one item, or a list or range of items. List elements are joined by 、,
+  及び, 又は, 若しくは or 並びに, and a range includes both endpoints. A list is
+  linked only as a whole: if any element is missing, duplicated, deleted or
+  hidden, if a range's members are out of document order or not contiguous, or
+  if a number inside a range appears again among the same siblings, the whole
+  reference is unresolved with one reason, chosen in the order
+  `AMBIGUOUS_TARGET`, `NO_TARGET`, `RELATIVE_NOT_CONTIGUOUS`,
+  `INACTIVE_TARGET`; no element is linked. A reversed range or one with the
+  same endpoints, a number selected twice or inside a range of the same list,
+  several paragraphs followed by items (前条第一項及び第二項第一号), 各号 after a
+  list, a list followed by ただし書 or a similar passage word, and a list joined
+  to another origin (前条第一項、次条第一項) are recorded as `U2`. Like every
+  relative reference, a list is linked only when it is followed by a particle,
+  comma, full stop or bracket, or ends the sentence; so an item followed by a
+  subdivision letter (前条第一項第二号イ), or a list joined by 若しくは to another
+  law's citation, is recorded as `U2`. 次の各号 and 当該各号 are resolved to every
   item of the paragraph only in a sentence directly under `ParagraphSentence`,
   and only when the phrase is followed by a particle, comma, full stop or
   bracket, or ends the sentence, is not immediately preceded or followed by
@@ -419,9 +438,10 @@ recorded as unresolved; it is never linked by guesswork.
   if any item is deleted or hidden, the record is `INACTIVE_TARGET` and no
   item is linked. As for every reference, text inside brackets is masked
   before matching, so an occurrence there gets no record, and a sentence with
-  unbalanced brackets is not searched for references at all. Lists and ranges of paragraphs or items,
-  前N条 / 前各項 and similar counts, an item named from 前項 or 次項, and
-  本文 / ただし書 / 各号列記以外の部分 are recorded as `U2` and not linked yet. A
+  unbalanced brackets is not searched for references at all. 前N条 / 前各項
+  and similar counts, and 本文 / ただし書 / 各号列記以外の部分 are recorded as
+  `U2` and not linked yet. A list of articles without a law name
+  (第三条及び第四条) is not a relative reference. A
   citation without a law name (`R3`) is recorded as `SCOPE_UNCERTAIN` and never
   linked.
 - **Other laws are recognised only by a plain title, in a narrow position.**
