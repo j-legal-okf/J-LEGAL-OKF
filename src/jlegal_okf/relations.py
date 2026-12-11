@@ -413,7 +413,13 @@ def _tokens(work: str, start: int, end: int) -> list[_Token]:
     return found
 
 
-# ---- relative references (basic R2) -------------------------------------------
+# ---- relative references (R2) -------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _RelPart:
+    low: tuple[int, tuple[int, ...]]
+    high: tuple[int, tuple[int, ...]] | None = None
 
 
 @dataclass
@@ -423,7 +429,8 @@ class _Rel:
     origin: str          # 前条 / 次条 / 前項 / 次項 / 前号 / 次号 / 次の各号 / 当該各号, or "" if unsupported
     supported: bool
     paragraph: int | None = None
-    item: tuple[int, tuple[int, ...]] | None = None
+    selection: tuple[_RelPart, ...] = ()
+    selection_level: str | None = None
     all_paragraphs: bool = False
     all_items: bool = False
     chain: bool = False
@@ -456,6 +463,40 @@ def _same_level_list(work: str, position: int, level: re.Pattern[str]) -> tuple[
             return end, extra
 
 
+def _rel_parts(work: str, start: int, end: int, level: re.Pattern[str]) -> tuple[_RelPart, ...] | None:
+    """Interpret an already consumed list, rejecting reversed or overlapping parts."""
+    def key(match: re.Match[str]) -> tuple[int, tuple[int, ...]]:
+        if level is _P_RE:
+            return _num(match.group()[1:-1]), ()
+        return _article_key(match.group())
+
+    parts: list[_RelPart] = []
+    position = start
+    while position < end:
+        match = level.match(work, position, end)
+        if match is None:
+            return None
+        low, high, position = key(match), None, match.end()
+        if work.startswith("から", position):
+            match = level.match(work, position + 2, end)
+            if match is None or not work.startswith("まで", match.end()):
+                return None
+            high, position = key(match), match.end() + 2
+            if low >= high:
+                return None
+        parts.append(_RelPart(low, high))
+        if position == end:
+            break
+        separator = next((sep for sep in _CONNECTORS if work.startswith(sep, position)), None)
+        if separator is None:
+            return None
+        position += len(separator)
+    ordered = sorted(parts, key=lambda part: part.low)
+    if any((left.high or left.low) >= right.low for left, right in zip(ordered, ordered[1:])):
+        return None
+    return tuple(parts)
+
+
 def _parse_rel(work: str, start: int) -> _Rel | None:
     origin = _ORIGIN.match(work, start)
     if not origin:
@@ -464,6 +505,17 @@ def _parse_rel(work: str, start: int) -> _Rel | None:
     supported_origin = text in {"前条", "次条", "前項", "次項", "前号", "次号"}
     rel = _Rel(start, origin.end(), text if supported_origin else "", supported_origin)
     position = origin.end()
+
+    def selection(level: re.Pattern[str]) -> None:
+        nonlocal position
+        end, _ = _same_level_list(work, position, level)
+        parts = _rel_parts(work, position, end, level)
+        rel.selection = parts or ()
+        rel.selection_level = "Paragraph" if level is _P_RE else "Item"
+        if parts is None:
+            rel.supported = False
+        position = end
+
     if text in {"前条", "次条"}:
         each = re.compile("の?各項").match(work, position)
         if each:
@@ -474,34 +526,28 @@ def _parse_rel(work: str, start: int) -> _Rel | None:
         elif _P_RE.match(work, position):
             first = _P_RE.match(work, position)
             rel.paragraph = _num(re.fullmatch(f"第({_N})項", first.group(0)).group(1))
-            position, extra = _same_level_list(work, position, _P_RE)
-            if extra:
-                rel.supported = False
+            selection(_P_RE)
+            single_paragraph = len(rel.selection) == 1 and rel.selection[0].high is None
             each_item = re.compile("の?各号").match(work, position)
             if each_item:
-                rel.supported, position = False, each_item.end()  # 前条第N項各号: stage 2
+                rel.all_items, position = True, each_item.end()
+                rel.selection, rel.selection_level = (), "Item"
+                rel.supported = rel.supported and single_paragraph
             elif _I_RE.match(work, position):
-                first_item = _I_RE.match(work, position)
-                rel.item = _article_key(first_item.group(0))
-                position, extra = _same_level_list(work, position, _I_RE)
-                if extra:
-                    rel.supported = False
+                selection(_I_RE)
+                rel.supported = rel.supported and single_paragraph
         else:
             each_item = re.compile("の?各号").match(work, position)
             if each_item:
                 rel.all_items, position = True, each_item.end()
             elif _I_RE.match(work, position):
-                rel.item = _article_key(_I_RE.match(work, position).group(0))
-                position, extra = _same_level_list(work, position, _I_RE)
-                if extra:
-                    rel.supported = False
+                selection(_I_RE)
     elif text in {"前項", "次項"}:
         each_item = re.compile("の?各号").match(work, position)
         if each_item:
-            rel.supported, position = False, each_item.end()
+            rel.all_items, position = True, each_item.end()
         elif _I_RE.match(work, position):
-            position, _ = _same_level_list(work, position, _I_RE)
-            rel.supported = False
+            selection(_I_RE)
     else:
         # 前N条/前各項 etc. may still carry numbers; consume them so they are not re-scanned.
         while True:
@@ -509,6 +555,13 @@ def _parse_rel(work: str, start: int) -> _Rel | None:
             if not nxt:
                 break
             position = nxt.end()
+    multiple = len(rel.selection) > 1 or any(part.high is not None for part in rel.selection)
+    if ((multiple or text in {"前項", "次項"}) and rel.selection
+            and re.compile("の?各号").match(work, position)):
+        rel.supported = False
+    if (multiple and rel.selection_level == "Paragraph"
+            and re.compile("の?" + _I).match(work, position)):
+        rel.supported = False
     passage = re.compile("の?(?:" + "|".join(_PASSAGES) + ")").match(work, position)
     if passage:
         rel.supported, position = False, passage.end()
@@ -954,7 +1007,52 @@ class _Extractor:
             return "AMBIGUOUS_TARGET", None
         return None, hits[0]
 
-    # -- basic R2 resolution ----------------------------------------------------
+    # -- R2 resolution ----------------------------------------------------------
+
+    def _resolve_selection(self, parent: Element, rel: _Rel) -> tuple[str | None, list[Element]]:
+        """Resolve all list parts before choosing a failure reason for the whole list."""
+        candidates = self._kids(parent, rel.selection_level)
+        chosen: list[Element] = []
+        failures: set[str] = set()
+        for part in rel.selection:
+            low_status, low = self._select(candidates, part.low)
+            if low_status:
+                failures.add(low_status)
+            if part.high is None:
+                if low_status is None:
+                    chosen.append(low)
+                continue
+            high_status, high = self._select(candidates, part.high)
+            if high_status:
+                failures.add(high_status)
+            if low_status or high_status:
+                continue
+            first, last = candidates.index(low), candidates.index(high)
+            if last < first:
+                failures.add("RELATIVE_NOT_CONTIGUOUS")
+                continue
+            members = candidates[first:last + 1]
+            for member in members:
+                status, selected = self._select(candidates, _num_key(member))
+                if status:
+                    failures.add(status)
+                elif selected is not member:
+                    failures.add("AMBIGUOUS_TARGET")
+            for left, right in zip(members, members[1:]):
+                previous, current = _num_key(left), _num_key(right)
+                if rel.selection_level == "Paragraph":
+                    contiguous = (previous is not None and current is not None
+                                  and not previous[1] and not current[1]
+                                  and current[0] == previous[0] + 1)
+                else:
+                    contiguous = _contiguous(previous, current)
+                if not contiguous:
+                    failures.add("RELATIVE_NOT_CONTIGUOUS")
+            chosen.extend(members)
+        for reason in ("AMBIGUOUS_TARGET", "NO_TARGET", "RELATIVE_NOT_CONTIGUOUS"):
+            if reason in failures:
+                return reason, []
+        return None, chosen
 
     def _resolve_rel(self, sentence: Element, rel: _Rel) -> tuple[str, dict]:
         def fail(reason: str) -> tuple[str, dict]:
@@ -985,17 +1083,23 @@ class _Extractor:
                 chosen = self._kids(target, "Paragraph")
                 if not chosen:
                     return fail("NO_TARGET")
+            elif rel.selection_level == "Paragraph":
+                status, chosen = self._resolve_selection(target, rel)
+                if status:
+                    return fail(status)
             elif rel.paragraph is not None:
                 status, paragraph = self._select(self._kids(target, "Paragraph"), (rel.paragraph, ()))
                 if status:
                     return fail(status)
-                chosen = [paragraph]
-                if rel.item is not None:
-                    status, item = self._select(self._kids(paragraph, "Item"), rel.item)
+                if rel.all_items:
+                    chosen = self._kids(paragraph, "Item")
+                    if not chosen:
+                        return fail("NO_TARGET")
+                else:
+                    status, chosen = self._resolve_selection(paragraph, rel)
                     if status:
                         return fail(status)
-                    chosen = [item]
-            elif rel.all_items or rel.item is not None:
+            elif rel.all_items or rel.selection_level == "Item":
                 paragraphs = self._kids(target, "Paragraph")
                 if len(paragraphs) != 1:
                     return fail("AMBIGUOUS_TARGET" if paragraphs else "NO_TARGET")
@@ -1005,10 +1109,9 @@ class _Extractor:
                         return fail("NO_TARGET")
                     chosen = items
                 else:
-                    status, item = self._select(items, rel.item)
+                    status, chosen = self._resolve_selection(paragraphs[0], rel)
                     if status:
                         return fail(status)
-                    chosen = [item]
             else:
                 chosen = [target]
         else:
@@ -1030,9 +1133,19 @@ class _Extractor:
                 ok = _contiguous(*pair)
             if not ok:
                 return fail("RELATIVE_NOT_CONTIGUOUS")
-            chosen = [target]
+            if rel.all_items:
+                chosen = self._kids(target, "Item")
+                if not chosen:
+                    return fail("NO_TARGET")
+            elif rel.selection_level == "Item":
+                status, chosen = self._resolve_selection(target, rel)
+                if status:
+                    return fail(status)
+            else:
+                chosen = [target]
         if any(self.tree.inactive(element) for element in chosen):
             return fail("INACTIVE_TARGET")
+        chosen = list({id(element): element for element in chosen}.values())
         chosen.sort(key=lambda element: self.tree.order[id(element)])
         return "resolved", {"targets": tuple(Target(self._p(element)) for element in chosen)}
 
