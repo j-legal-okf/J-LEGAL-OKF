@@ -127,10 +127,16 @@ An unresolved `reason` is one of `NO_TARGET`, `AMBIGUOUS_TARGET`,
 `INACTIVE_TARGET`, `RELATIVE_NOT_CONTIGUOUS`, `PASSAGE_UNAVAILABLE`,
 `SCOPE_UNCERTAIN`, `UNSUPPORTED_FORM` or `LAW_TYPE_MISMATCH`.
 
-The format admits some values that the current rules never produce: `R3`
-records are always `unresolved`, and no record has `passages` or the reason
-`PASSAGE_UNAVAILABLE`. These are reserved for later rules; a consumer must
-still accept them where the format allows them.
+A target has `passages` only when the reference names part of a paragraph
+(本文, ただし書 or 各号列記以外の部分). The target is then the paragraph's node,
+and each path is a `Sentence` directly under that paragraph's
+`ParagraphSentence`. A consumer must not read such a target as the whole
+paragraph. `PASSAGE_UNAVAILABLE` means that the paragraph was found but its
+markup does not tell which sentences are meant.
+
+The format allows an `R3` record to be `resolved`, which the current rules never
+produce: they always record `R3` as `unresolved`. This is reserved for later
+rules; a consumer must still accept a resolved `R3`.
 
 ### Positions and order
 
@@ -174,8 +180,10 @@ contains a bracket, means no definition is recorded. References are
 `R2` (the previous or next article, paragraph or item; after 前条 or 次条, a
 stated paragraph or item, 各項 or 各号, or a list or range of paragraphs or of
 items; after 前項 or 次項, 各号, an item, or a list or range of items, each list
-linked only as a whole; and 次の各号 or 当該各号 in a sentence directly under
-`ParagraphSentence`, meaning every item of that paragraph), `R3` (a citation
+linked only as a whole; 前N条, 前N項 or 前N号 with N of two or more, and 前各項 or
+前各号; 本文, ただし書 or 各号列記以外の部分 of one paragraph named from 前条, 次条,
+前項 or 次項, linked to that paragraph with `passages`; and 次の各号 or 当該各号 in
+a sentence directly under `ParagraphSentence`, meaning every item of that paragraph), `R3` (a citation
 without a law name, recorded as `SCOPE_UNCERTAIN` and never linked), `X1` and
 `X2` (another law named by its plain title: one article, two articles joined by
 及び, or a range), `U1` (needs context) and `U2` (recognised but not

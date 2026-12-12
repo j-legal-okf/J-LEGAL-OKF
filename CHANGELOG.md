@@ -25,7 +25,9 @@ documents and goldens remain unchanged historical evidence.
   provision references (`R1`–`R3`, `X1`, `X2`,
   `U1`, `U2`) found by fixed rules in the embedded source XML, each bound to
   the four identifiers of a canonical node and to a code-point position in the
-  source sentence. `validate-okf` reads the index strictly and rebuilds it from
+  source sentence. A reference to the 本文, ただし書 or 各号列記以外の部分 of a
+  paragraph also lists the selected sentences (`passages`).
+  `validate-okf` reads the index strictly and rebuilds it from
   the embedded XML and canonical nodes, requiring byte equality
   (`JLEGAL_OKF_RELATIONS_SHAPE`, `JLEGAL_OKF_RELATIONS_TAMPERED`,
   `JLEGAL_OKF_RELATIONS_BINDING`). Export and validation results, including

@@ -407,7 +407,7 @@ recorded as unresolved; it is never linked by guesswork.
   record that a 以下 clause applies only after its own position, and the
   index does not decide which of several definitions of the same term applies
   at a given place (`src/jlegal_okf/relations.py` `extract`).
-- **Relative references cover basic forms, lists and ranges only.** The previous
+- **Relative references cover fixed forms only.** The previous
   or next article, paragraph or item, and the previous or next article with a
   stated paragraph, item, 各項 or 各号, are resolved. After 前条 or 次条, a list
   or range of paragraphs (前条第一項、第二項及び第四項, 前条第二項から第四項まで),
@@ -438,12 +438,35 @@ recorded as unresolved; it is never linked by guesswork.
   if any item is deleted or hidden, the record is `INACTIVE_TARGET` and no
   item is linked. As for every reference, text inside brackets is masked
   before matching, so an occurrence there gets no record, and a sentence with
-  unbalanced brackets is not searched for references at all. 前N条 / 前各項
-  and similar counts, and 本文 / ただし書 / 各号列記以外の部分 are recorded as
-  `U2` and not linked yet. A list of articles without a law name
-  (第三条及び第四条) is not a relative reference. A
+  unbalanced brackets is not searched for references at all. A list of
+  articles without a law name (第三条及び第四条) is not a relative reference. A
   citation without a law name (`R3`) is recorded as `SCOPE_UNCERTAIN` and never
   linked.
+- **Counted and all-previous references are linked only as a whole.** 前N条, 前N項
+  and 前N号 with N of two or more are resolved to the N siblings directly before
+  the one holding the sentence, and need consecutive numbers through those
+  siblings and up to the origin. 前各項 and 前各号 are resolved to every earlier
+  sibling, also across a gap in the numbers, but each needs a valid number. A
+  deleted or hidden sibling is not skipped: the record is `INACTIVE_TARGET`. A
+  selected number that another sibling shares gives `AMBIGUOUS_TARGET`. Too few
+  earlier siblings give `RELATIVE_NOT_CONTIGUOUS` for articles and `NO_TARGET`
+  for paragraphs and items. 前各条, 次N条 and a count of one (前一項) stay `U2`.
+- **本文, ただし書 and 各号列記以外の部分 are read from the markup, not the text.**
+  They are resolved only after one paragraph: 前条 or 次条 (with one stated
+  paragraph, or none when the article has exactly one), 前項 or 次項. The target
+  is the paragraph, with the selected sentences in `passages`. 本文 and ただし書
+  need the `Function` attribute `main` or `proviso` on every sentence of the
+  paragraph, and 各号列記以外の部分 needs at least one item; otherwise the record
+  is `PASSAGE_UNAVAILABLE`, and the whole paragraph is never linked instead. A
+  sentence that begins with ただし but has no `Function` is therefore not
+  recognised as a proviso. 前段 or 後段 after a relative reference (前項前段), and
+  any of these words after an item, a list, a count, 各項 or 各号
+  (前項第二号本文, 前二項本文), stay `U2`.
+- **A count or passage followed by more is not linked in part.** When a counted,
+  all-previous or passage form is directly followed by a further number or
+  passage word (前二項、第五項, 前項ただし書の前段), the record is `U2`. The basic
+  forms do not have this check yet: in 前項、第五項, 前項 is linked and 第五項 gets
+  no record.
 - **Other laws are recognised only by a plain title, in a narrow position.**
   The title must be a run of kanji (or 々, with に関する allowed inside) ending
   in 法 or 法律, followed by one article, two articles joined by 及び, or a range
