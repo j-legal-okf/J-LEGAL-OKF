@@ -45,7 +45,7 @@ LAW_XML = """<Law LawType="Act"><LawNum>令和元年法律第一号</LawNum><Law
 <Article Num="3"><ArticleTitle>第三条</ArticleTitle><Paragraph Num="1"><ParagraphNum>１</ParagraphNum><ParagraphSentence>
 <Sentence>この法律第一条の規定により申請する。</Sentence><Sentence>前条各項の規定を準用する。</Sentence>
 <Sentence>乙法第三条及び第四条の規定により申請する。</Sentence><Sentence>乙法第三条から第五条まで。</Sentence>
-<Sentence>前二条の規定による。</Sentence>
+<Sentence>前各条の規定による。</Sentence>
 </ParagraphSentence></Paragraph></Article>
 </Chapter></MainProvision></LawBody></Law>"""
 

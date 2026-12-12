@@ -45,7 +45,7 @@ LAW_XML = """<Law LawType="Act"><LawNum>令和元年法律第一号</LawNum><Law
 <Sentence>前条各項の規定を準用する。</Sentence>
 <Sentence>乙法第三条及び第四条の規定により申請する。</Sentence>
 <Sentence>乙法第三条から第五条まで。</Sentence>
-<Sentence>前二条の規定による。</Sentence>
+<Sentence>前各条の規定による。</Sentence>
 </ParagraphSentence></Paragraph></Article>
 </Chapter></MainProvision></LawBody></Law>"""
 
@@ -161,7 +161,7 @@ def _expected(nodes, digests):
             {"rule_id": "X2", "source": _binding(nodes, A3P1), "surface": "第三条から第五条まで",
              "evidence": {"path": [1, 1, 0, 3, 1, 1, 3], "start": 2, "end": 12},
              "status": "external", "citation": {"law_title": "乙法", "title_start": 0, "title_end": 2, "article": 3, "branch": [], "end_article": 5, "end_branch": []}},
-            {"rule_id": "U2", "source": _binding(nodes, A3P1), "surface": "前二条",
+            {"rule_id": "U2", "source": _binding(nodes, A3P1), "surface": "前各条",
              "evidence": {"path": [1, 1, 0, 3, 1, 1, 4], "start": 0, "end": 3},
              "status": "unresolved", "reason": "UNSUPPORTED_FORM"},
         ],

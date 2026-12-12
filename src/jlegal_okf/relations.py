@@ -13,8 +13,9 @@ The rules are the stage-1 subset of the J-LEGAL-OKF relations plan:
   (one quoted term in a fixed sentence), ``D3`` (parenthetical aliases),
   ``D4`` (subitem definitions) and ``D5`` (scoped quoted definitions), with
   diagnostics ``COLUMN_SHAPE``, ``MIXED_TERM`` and ``EMPTY_TERM`` for ``D1``;
-* references ``R1`` (explicit self-law), basic ``R2`` (previous/next
-  article, paragraph or item), ``R3`` (law name omitted; recorded as
+* references ``R1`` (explicit self-law), ``R2`` (previous/next provisions,
+  lists, counted/all-previous siblings and paragraph passages), ``R3``
+  (law name omitted; recorded as
   ``SCOPE_UNCERTAIN`` only), ``X1``/``X2`` (another law named by a plain
   title: single, two-article list, range), ``U1`` (context needed) and
   ``U2`` (recognised but unsupported).
@@ -426,7 +427,7 @@ class _RelPart:
 class _Rel:
     start: int
     end: int
-    origin: str          # 前条 / 次条 / 前項 / 次項 / 前号 / 次号 / 次の各号 / 当該各号, or "" if unsupported
+    origin: str          # Basic, counted/each-previous or same-paragraph origin; "" if unsupported.
     supported: bool
     paragraph: int | None = None
     selection: tuple[_RelPart, ...] = ()
@@ -434,11 +435,19 @@ class _Rel:
     all_paragraphs: bool = False
     all_items: bool = False
     chain: bool = False
+    count: int | None = None
+    all_previous: bool = False
+    passage: str | None = None
 
 
 _ORIGIN = re.compile(f"前各[条項号]|前{_N}[条項号]|次{_N}条|[前次][条項号]")
 _P_RE = re.compile(_P)
 _I_RE = re.compile(_I)
+_SINGLE_PASSAGE_RE = re.compile("の?(本文|ただし書|各号列記以外の部分)")
+_REL_FOLLOWUP_RE = re.compile(
+    f"(?:の?(?:{_P}|{_I}|各項|各号|{'|'.join(_PASSAGES)})"
+    f"|(?:{'|'.join(_CONNECTORS)})(?:{_P}|{_I}|{'|'.join(_PASSAGES)}))"
+)
 
 
 def _same_level_list(work: str, position: int, level: re.Pattern[str]) -> tuple[int, int]:
@@ -506,6 +515,16 @@ def _parse_rel(work: str, start: int) -> _Rel | None:
     rel = _Rel(start, origin.end(), text if supported_origin else "", supported_origin)
     position = origin.end()
 
+    # A passage names one paragraph. Match it here, before 各号 can consume
+    # the beginning of 各号列記以外の部分; lists and item suffixes do not qualify.
+    if text in {"前条", "次条", "前項", "次項"}:
+        paragraph = _P_RE.match(work, position) if text in {"前条", "次条"} else None
+        passage = _SINGLE_PASSAGE_RE.match(work, paragraph.end() if paragraph else position)
+        if passage:
+            rel.paragraph = _num(paragraph.group()[1:-1]) if paragraph else None
+            rel.passage, rel.end = passage.group(1), passage.end()
+            return rel
+
     def selection(level: re.Pattern[str]) -> None:
         nonlocal position
         end, _ = _same_level_list(work, position, level)
@@ -565,6 +584,13 @@ def _parse_rel(work: str, start: int) -> _Rel | None:
     passage = re.compile("の?(?:" + "|".join(_PASSAGES) + ")").match(work, position)
     if passage:
         rel.supported, position = False, passage.end()
+    if position == origin.end():
+        counted = re.fullmatch(f"前({_N})([条項号])", text)
+        if counted and _num(counted.group(1)) >= 2:
+            rel.origin, rel.supported = text, True
+            rel.count = _num(counted.group(1))
+        elif text in {"前各項", "前各号"}:
+            rel.origin, rel.supported, rel.all_previous = text, True, True
     rel.end = position
     return rel
 
@@ -830,7 +856,9 @@ class _Extractor:
                 add("U2", rel.start, rel.end, "unresolved", reason="UNSUPPORTED_FORM")
             else:
                 rel_spans.append((rel.start, rel.end))
-                if not rel.supported:
+                if (not rel.supported
+                        or ((rel.count is not None or rel.all_previous or rel.passage is not None)
+                            and _REL_FOLLOWUP_RE.match(work, rel.end))):
                     add("U2", rel.start, rel.end, "unresolved", reason="UNSUPPORTED_FORM")
                 else:
                     status, payload = self._resolve_rel(sentence, rel)
@@ -1009,6 +1037,75 @@ class _Extractor:
 
     # -- R2 resolution ----------------------------------------------------------
 
+    def _resolve_previous(self, sentence: Element, rel: _Rel) -> tuple[str, dict]:
+        """Select a counted window or every preceding sibling, without skipping any."""
+        level = {"条": "Article", "項": "Paragraph", "号": "Item"}[rel.origin[-1]]
+        origin = self.tree.nearest(sentence, level)
+        if origin is None:
+            return "unresolved", {"reason": "NO_TARGET"}
+        siblings = (self.articles if level == "Article"
+                    else self._kids(self.tree.parent[id(origin)], level))
+        if not any(origin is sibling for sibling in siblings):
+            return "unresolved", {"reason": "NO_TARGET"}
+        index = next(i for i, sibling in enumerate(siblings) if sibling is origin)
+        count = index if rel.all_previous else rel.count
+        if not count or index < count:
+            reason = "RELATIVE_NOT_CONTIGUOUS" if level == "Article" else "NO_TARGET"
+            return "unresolved", {"reason": reason}
+        members = siblings[index - count:index]
+        keys: dict[tuple[int, tuple[int, ...]], int] = {}
+        for sibling in siblings:
+            key = _num_key(sibling)
+            if key is not None:
+                keys[key] = keys.get(key, 0) + 1
+        failures: set[str] = set()
+        for member in members:
+            key = _num_key(member)
+            if key is not None and keys[key] > 1:
+                failures.add("AMBIGUOUS_TARGET")
+            elif key is None and rel.all_previous:
+                failures.add("NO_TARGET")
+            if self.tree.inactive(member):
+                failures.add("INACTIVE_TARGET")
+        if not rel.all_previous:
+            for left, right in zip(members, members[1:] + [origin]):
+                previous, current = _num_key(left), _num_key(right)
+                if level == "Paragraph":
+                    contiguous = (previous is not None and current is not None
+                                  and not previous[1] and not current[1]
+                                  and current[0] == previous[0] + 1)
+                else:
+                    contiguous = _contiguous(previous, current)
+                if not contiguous:
+                    failures.add("RELATIVE_NOT_CONTIGUOUS")
+        for reason in ("AMBIGUOUS_TARGET", "NO_TARGET", "RELATIVE_NOT_CONTIGUOUS", "INACTIVE_TARGET"):
+            if reason in failures:
+                return "unresolved", {"reason": reason}
+        return "resolved", {"targets": tuple(Target(self._p(member)) for member in members)}
+
+    def _resolve_passage(self, paragraph: Element, passage: str) -> tuple[str, dict]:
+        """Resolve sentence paths only when the whole paragraph shape is known."""
+        boxes = self._kids(paragraph, "ParagraphSentence")
+        if len(boxes) != 1:
+            return "unresolved", {"reason": "PASSAGE_UNAVAILABLE"}
+        sentences = _children(boxes[0])
+        if not sentences or any(_name(sentence) != "Sentence" for sentence in sentences):
+            return "unresolved", {"reason": "PASSAGE_UNAVAILABLE"}
+        if passage == "各号列記以外の部分":
+            if not self._kids(paragraph, "Item"):
+                return "unresolved", {"reason": "PASSAGE_UNAVAILABLE"}
+            selected = sentences
+        else:
+            if any(_attribute(sentence, "Function") not in {"main", "proviso"} for sentence in sentences):
+                return "unresolved", {"reason": "PASSAGE_UNAVAILABLE"}
+            wanted = "main" if passage == "本文" else "proviso"
+            selected = [sentence for sentence in sentences if _attribute(sentence, "Function") == wanted]
+            if not selected:
+                return "unresolved", {"reason": "PASSAGE_UNAVAILABLE"}
+        if self.tree.inactive(boxes[0]) or any(self.tree.inactive(sentence) for sentence in selected):
+            return "unresolved", {"reason": "INACTIVE_TARGET"}
+        return "resolved", {"targets": (Target(self._p(paragraph), tuple(self._p(sentence) for sentence in selected)),)}
+
     def _resolve_selection(self, parent: Element, rel: _Rel) -> tuple[str | None, list[Element]]:
         """Resolve all list parts before choosing a failure reason for the whole list."""
         candidates = self._kids(parent, rel.selection_level)
@@ -1058,6 +1155,8 @@ class _Extractor:
         def fail(reason: str) -> tuple[str, dict]:
             return "unresolved", {"reason": reason}
 
+        if rel.count is not None or rel.all_previous:
+            return self._resolve_previous(sentence, rel)
         chosen: list[Element]
         if rel.origin in {"次の各号", "当該各号"}:
             box = self.tree.parent[id(sentence)]
@@ -1079,7 +1178,18 @@ class _Extractor:
             pair = (_num_key(target), _num_key(origin)) if rel.origin == "前条" else (_num_key(origin), _num_key(target))
             if not _contiguous(*pair):
                 return fail("RELATIVE_NOT_CONTIGUOUS")
-            if rel.all_paragraphs:
+            if rel.passage is not None:
+                paragraphs = self._kids(target, "Paragraph")
+                if rel.paragraph is not None:
+                    status, paragraph = self._select(paragraphs, (rel.paragraph, ()))
+                    if status:
+                        return fail(status)
+                else:
+                    if len(paragraphs) != 1:
+                        return fail("AMBIGUOUS_TARGET" if paragraphs else "NO_TARGET")
+                    paragraph = paragraphs[0]
+                chosen = [paragraph]
+            elif rel.all_paragraphs:
                 chosen = self._kids(target, "Paragraph")
                 if not chosen:
                     return fail("NO_TARGET")
@@ -1145,6 +1255,8 @@ class _Extractor:
                 chosen = [target]
         if any(self.tree.inactive(element) for element in chosen):
             return fail("INACTIVE_TARGET")
+        if rel.passage is not None:
+            return self._resolve_passage(chosen[0], rel.passage)
         chosen = list({id(element): element for element in chosen}.values())
         chosen.sort(key=lambda element: self.tree.order[id(element)])
         return "resolved", {"targets": tuple(Target(self._p(element)) for element in chosen)}
