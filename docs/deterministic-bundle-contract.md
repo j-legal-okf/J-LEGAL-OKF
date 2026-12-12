@@ -4,9 +4,12 @@
 
 Design revision 1, 2026-10-06; text/display implementation status updated
 2026-10-08. This is the acceptance contract, not a claim that current tools
-enforce every row below. The active
-[0.3.0-draft profile](jlegal-okf-profile-0.3.0-draft.md) activates the coordinated
-text/display tuple under [Version transition](#version-transition).
+enforce every row below. The
+[0.3.0-draft profile](jlegal-okf-profile-0.3.0-draft.md) activated the coordinated
+text/display tuple under [Version transition](#version-transition). The active
+[0.4.0-draft profile](jlegal-okf-profile-0.4.0-draft.md) carries every row here
+forward unchanged and adds the relations index under
+[the 0.4.0-draft transition](#transition-to-040-draft).
 Existing rules retain their definitions. `T` identifies a requirement introduced
 as a target in this design; DB-DISPLAY-1 is now implemented, while the other `T`
 rows remain pending. The executable fixed-case requirements are separately
@@ -85,8 +88,8 @@ review, their checker enforcement was incomplete; the
 records subsequent implementation status. DB-TEXT-1 is an existing rule whose
 observed markup discrepancy was corrected in the coordinated 0.3.0-draft tuple.
 
-The `T` rows apply only to the new strict acceptance path under
-`J-LEGAL-OKF/0.3.0-draft` and its coordinated tuple. Only DB-DISPLAY-1 is
+The `T` rows apply only to the strict acceptance path introduced under
+`J-LEGAL-OKF/0.3.0-draft` and carried forward by 0.4.0-draft. Only DB-DISPLAY-1 is
 implemented by this revision; the remaining `T` rows require their later work.
 DB-DISPLAY-1 has its complete, now-enforced grammar here; DB-TEMPORAL-1 and DB-USE-1 use the
 request decision table. DB-REPLAY-1 and DB-PARSER-1 require separately versioned
@@ -314,6 +317,26 @@ reading historical artifacts is not strict acceptance. Recompile from the
 original bytes for a new bundle; never patch the schema string, hashes or IDs
 in place to simulate migration. An old environment is for reproduction of its
 historical result, not automatic fallback after new acceptance fails.
+
+### Transition to 0.4.0-draft
+
+The [0.4.0-draft profile](jlegal-okf-profile-0.4.0-draft.md) adds
+`derived/relations.json`. The table records the 0.3.0-draft tuple as history;
+only the right-hand tuple is supported.
+
+| Identifier | 0.3.0-draft | 0.4.0-draft and reason |
+| --- | --- | --- |
+| Profile | `J-LEGAL-OKF/0.3.0-draft` | `J-LEGAL-OKF/0.4.0-draft`: new required bundle file and source requirement |
+| Canonical wire schema, converter, e-Gov adapter, projection | `jori-corpus/v3`, `JORI Engine` / `0.2.0-draft`, `egov_xml` / `2`, `jori-projection/v1` | Retain: canonical corpus, crosswalk and projection bytes are unchanged for the same source, recipe and inputs |
+| Reference exporter | `jlegal-okf-exporter/0.2.0-draft` | `jlegal-okf-exporter/0.3.0-draft`: writes and validates the relations index |
+| Canonical manifest | v5 without rights; v6 with rights | Retain; the profile literal changes `conversion` and the build-options hash |
+| Bundle | `jlegal-okf-bundle/v1` without rights; `v2` with rights | `jlegal-okf-bundle/v3` for both: changed file set, embedded source required; `rights` present exactly with a v6 canonical manifest |
+| Relations index | None | `jlegal-relations/v1`, provisional ruleset `1-dev` until the rules are fixed |
+
+`version_id` and projection IDs do not change, because no identity input
+changes. Source concepts, `index.md`, the outer manifest and their hashes do
+change. The 0.3.0-draft golden and catalog remain unchanged as historical
+evidence; the same recompilation and archive rules as above apply.
 
 ## Implementation gaps and handoff
 

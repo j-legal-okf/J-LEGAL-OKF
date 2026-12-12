@@ -183,7 +183,7 @@ def main() -> int:
             from . import legal_okf
 
             converted = legal_okf.export_okf(**arguments, out_dir=root / "product")
-            data = {key: converted[key] for key in ("nodes", "corpus_sha256", "profile")}
+            data = {key: converted[key] for key in ("nodes", "corpus_sha256", "profile", "relations")}
         result.update(status="ok", data=data)
     except MemoryError:
         raise

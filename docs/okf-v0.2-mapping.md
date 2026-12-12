@@ -13,8 +13,11 @@ scratch directory and reading the generated `source/*.md` and
 `derived/knowledge.md` concept frontmatter directly, not by reading the
 exporter source alone. The original mapping observation used profile 0.2.0-draft.
 The same field structure is retained under
-[0.3.0-draft](jlegal-okf-profile-0.3.0-draft.md); its coordinated converter and
-exporter literals below are checked against the new synthetic compile/export output.
+[0.3.0-draft](jlegal-okf-profile-0.3.0-draft.md) and the active
+[0.4.0-draft](jlegal-okf-profile-0.4.0-draft.md); the converter and exporter
+literals below are checked against 0.4.0-draft synthetic compile/export output.
+0.4.0-draft also adds `derived/relations.json`, a JSON file that is not an OKF
+concept; see the [end of §2](#relations-index-file).
 
 A bundle has two concept layers, and every OKF standard key is populated
 differently in each:
@@ -32,8 +35,8 @@ differently in each:
 | `title` | `node.heading or node.label or f"{node.kind.value}: {node.locator}"`. In the verified run the law's `MainProvision` node had neither a heading nor a label, so its title fell back to the locator form; the `Article` node's title was its `ArticleCaption` text, `（目的）`. | Fixed `"Derived legal knowledge boundary"`. |
 | `description` | `f"Source-preserving {node.kind.value} from Japanese legal XML."`. | Fixed `"No AI-derived legal knowledge is included in this source-preserving export."`. |
 | `resource` | `jlegal://law/<source_key-or-law_id>/<node_id>` (`quote()`-escaped). | `jlegal://derived/<law_id>`, or `jlegal://derived/multi-law` when the bundle spans more than one `law_id`. |
-| `sources` | Two entries, both layers, unconditionally: `canonical-corpus` (`/canonical/corpus.jsonl`) and `official-source` (the embedded source reference path `src/jlegal_okf/legal_okf.py` `_source_reference()` returns — `/references/source.xml` for the single-source case this profile always produces; see `docs/known-limitations.md` §3 for the unused multi-source ledger). | Same two entries. |
-| `generated` | `{"by": EXPORTER}`, where `EXPORTER` is the fixed string `jlegal-okf-exporter/0.2.0-draft`. | Same. |
+| `sources` | Two entries, both layers, unconditionally: `canonical-corpus` (`/canonical/corpus.jsonl`) and `official-source` (the embedded source reference path `src/jlegal_okf/legal_okf.py` `_source_reference()` returns — `/references/source.xml`, the only source 0.4.0-draft accepts; see `docs/known-limitations.md` §3). | Same two entries. |
+| `generated` | `{"by": EXPORTER}`, where `EXPORTER` is the fixed string `jlegal-okf-exporter/0.3.0-draft`. | Same. |
 | `verified` | Always `[]`. See §3 below. | Always `[]`. |
 | `status` | Fixed literal `"draft"`. | Fixed literal `"draft"`. |
 
@@ -46,7 +49,7 @@ e-Gov acquisition record, `rights` field always `null` —
 `docs/known-limitations.md` §3), `conversion` (the fixed
 `name`/`version`/`profile` triple carried unchanged from
 `src/jlegal_okf/pipeline.py` `JLEGAL_CONVERTER` — under the active tuple this is
-`{"name": "JORI Engine", "version": "0.2.0-draft", "profile": "J-LEGAL-OKF/0.3.0-draft"}`),
+`{"name": "JORI Engine", "version": "0.2.0-draft", "profile": "J-LEGAL-OKF/0.4.0-draft"}`),
 and `converted_at`.
 
 The source layer additionally carries the canonical node's own identity and
@@ -71,6 +74,18 @@ The derived layer instead carries `source_version_ids` (always `[]`; no
 current adapter or CLI path produces derived content that would reference
 source versions — see `docs/known-limitations.md`, "Scope: LLM audition is
 not part of v0.1") and `content_policy: none-generated`.
+
+### Relations index file
+
+`derived/relations.json` has no frontmatter and is not an OKF concept, so no
+OKF standard key applies to it. It is listed in the bundle `manifest.json` with
+its SHA-256 and linked from `index.md` under "Derived knowledge". Its records
+point to source-layer concepts through the canonical `node_id` and
+`version_id` they share. The `derived/knowledge.md` boundary text names the
+file, and its frontmatter is unchanged: `source_version_ids` stays `[]` and
+`content_policy` stays `none-generated`, because the index is produced by
+fixed rules, not generated content. Its contract is in
+[profile §"Relations index"](jlegal-okf-profile-0.4.0-draft.md#relations-index).
 
 ## 3. Why `verified` is always empty
 

@@ -93,3 +93,7 @@ schema `jori-corpus/v1` → `jori-corpus/v2`）に追従した。`OKF.md` と `p
 **Update** — 陳腐化検査の SOURCE-DRIFT 3組（`project.md` × `README.md`・`CHANGELOG.md`・`docs/oss-release/scope-inventory.md`）を読み直した。参照元の差分は 7a3f0c1 で、規範プロファイルが 0.3.0-draft に、正準形式が `jori-corpus/v3` に上がり、構造化入力の上限検査が公開コアに加わった。本文の `jori-corpus/v2` を v3 に、流動情報の表の規範プロファイルを 0.3.0-draft に直し、参照元に `docs/jlegal-okf-profile-0.3.0-draft.md` を足した（0.2.0-draft は 0.3.0-draft が規範を引き継ぐので参照元に残す）。参照元4件に中身の指紋（`sha256`）を記入し、以後は日付でなく中身で判定する。目的・スコープ境界・正本の在り処の記述は変わらない。`okf/index.md` は編集していない。`status: draft` / `verified: []` は変更していない。
 
 **Update 2** — 同じ作業で、残りの参照元に、ファイル全体の中身の指紋（`sha256`）を記入した。残りの2件（`ARCHITECTURE_BOUNDARY.md`・profile 0.2.0-draft）は、参照元の最後のコミットが文書の最後のコミットより前のため、読み直さずに機械で記入した。本文は変えていない。
+
+## 2026-12-08
+
+**Update** — 規範プロファイル 0.4.0-draft（定義語と条文参照の派生索引 `derived/relations.json`）に合わせた。陳腐化検査の SOURCE-DRIFT 2組（`project.md` × `README.md`・`CHANGELOG.md`）と EXPIRED を、参照元の 2026-10-09 以降の差分（210e61b、372896d、485b236）と未コミットの変更が無いことで読み直した。本文のスコープ「含めるもの」に派生索引と、独立した適合性検査・オフライン計測（2026-10-02 には導線と判断してスコープに載せなかったが、今回スコープに含めると改めた）を足し、「全体の形」に索引の段落（原典XMLの同梱、作り直しによる検証、法解釈ではないこと、規則が暫定であること）を足し、流動情報の表と `OKF.md` の規範プロファイルを 0.4.0-draft に直した。参照元に `docs/jlegal-okf-profile-0.4.0-draft.md` を足し、README・CHANGELOG・0.4.0-draft の指紋を記入した（`last_modified` は 2026-12-08）。スコープ「含めないもの」の index/search/evaluation は、`docs/oss-release/scope-inventory.md` の説明に合わせて検索用と明記した。目的と公開／非公開の判定原則は変わらない。`stale_after` を 2027-03-08 に延ばし、`generated` を実際の改訂者・改訂時刻に更新した。`okf/index.md` は手編集していない。`status: draft` / `verified: []` は変更していない。

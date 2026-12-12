@@ -14,11 +14,44 @@ neither SemVer nor PEP 440 governs.
 
 ## [Unreleased]
 
-The active profile is 0.3.0-draft. Entries explicitly naming 0.2.0-draft below
-record the earlier unreleased transition; its normative document and golden
-remain unchanged historical evidence.
+The active profile is 0.4.0-draft. Entries explicitly naming 0.3.0-draft or
+0.2.0-draft below record the earlier unreleased transitions; their normative
+documents and goldens remain unchanged historical evidence.
 
 ### Added
+
+- `derived/relations.json` (`jlegal-relations/v1`) in every exported bundle:
+  defined terms (`D1`–`D5`, each with the scope the rules assign) and
+  provision references (`R1`–`R3`, `X1`, `X2`,
+  `U1`, `U2`) found by fixed rules in the embedded source XML, each bound to
+  the four identifiers of a canonical node and to a code-point position in the
+  source sentence. A reference to the 本文, ただし書 or 各号列記以外の部分 of a
+  paragraph also lists the selected sentences (`passages`).
+  `validate-okf` reads the index strictly and rebuilds it from
+  the embedded XML and canonical nodes, requiring byte equality
+  (`JLEGAL_OKF_RELATIONS_SHAPE`, `JLEGAL_OKF_RELATIONS_TAMPERED`,
+  `JLEGAL_OKF_RELATIONS_BINDING`). Export and validation results, including
+  isolated export, add a `relations` object with the ruleset, a
+  `ruleset_provisional` flag and the counts of definitions and of resolved,
+  external and unresolved references. The ruleset is the provisional `1-dev`;
+  indexes must be regenerated when the rules are fixed. See
+  [the profile](docs/jlegal-okf-profile-0.4.0-draft.md#relations-index) and
+  [known limitations](docs/known-limitations.md#6-relations-index).
+- The active `docs/jlegal-okf-profile-0.4.0-draft.md`, incorporating the
+  0.3.0-draft sections by reference and adding the bundle file set, the source
+  requirement and the relations index contract.
+- The independent conformance checker requires and checks the relations index
+  without importing the producer: `RELATIONS_MISSING`, `RELATIONS_BYTES`,
+  `RELATIONS_VERSION`, `RELATIONS_SHAPE`, `RELATIONS_SOURCE_DIGEST`,
+  `RELATIONS_CORPUS_DIGEST` and `RELATIONS_BINDING`. It does not rebuild the
+  index from source.
+- `examples/external_citations/`, a reference implementation (not a public API)
+  that links `X1` citations to bundles the caller selects, with invented laws
+  and an acceptance test running the same code. Source distributions now include
+  `.py` and `.md` files under `examples/`; wheels still exclude `examples/`.
+- `relations.law_title()`, `relations.main_articles()` and
+  `relations_index.bind_nodes()`, so consumers reuse the extractor's title,
+  article-number and binding rules. They are not exported from `jlegal_okf`.
 
 - `jlegal compile --isolated` and `jlegal export-okf --isolated`, with the
   Python APIs `compile_isolated` / `export_isolated`: the same generation and
@@ -47,7 +80,7 @@ remain unchanged historical evidence.
   external-reference rejection, and pre-construction limits of depth 128
   (root 1) and 250,000 elements. Small boundary and failure-path tests cover
   admission, adapters, sniffing, fetch parsing and inventory identity.
-- The active `docs/jlegal-okf-profile-0.3.0-draft.md`, with explicit inheritance
+- The then-active `docs/jlegal-okf-profile-0.3.0-draft.md`, with explicit inheritance
   from the preserved prior profile, complete source-display grammar and old-
   artifact rejection/recompilation policy. Independent text/display fixtures
   and producer/parser acceptance tests cover character data, literal markers,
@@ -73,6 +106,20 @@ remain unchanged historical evidence.
   contract 0.1.0-draft defined; it is no longer in force.
 
 ### Changed
+
+- **Breaking, profile 0.4.0-draft**: profile `J-LEGAL-OKF/0.4.0-draft`, exporter
+  `jlegal-okf-exporter/0.3.0-draft` and bundle `jlegal-okf-bundle/v3`, which
+  carries a `rights` key exactly when the canonical manifest is v6; bundle `v1`
+  and `v2` are refused. The converter, adapters, corpus, projection and
+  canonical manifest schemas are unchanged, and so are canonical corpus,
+  crosswalk and projection bytes. A bundle must embed `references/source.xml`:
+  the `references/source-reference.json` ledger alone is
+  `JLEGAL_OKF_RELATIONS_SOURCE_UNSUPPORTED`, no source is
+  `JLEGAL_OKF_RELATIONS_SOURCE_REQUIRED`, both are `JLEGAL_OKF_FILE_SET`.
+  Validation checks the embedded XML's file type and 64 MiB limit before
+  hashing any bundle file (`JLEGAL_OKF_SOURCE_TOO_LARGE`) and admits the same
+  bytes (`JLEGAL_OKF_SOURCE_ADMISSION`). Recompile and re-export from the
+  original XML; the 0.3.0-draft golden, catalog and profile document are kept.
 
 - Compilation now verifies the four written stage files against their expected
   bytes, rejects missing/extra/nonregular entries and symlinks, and checks disk

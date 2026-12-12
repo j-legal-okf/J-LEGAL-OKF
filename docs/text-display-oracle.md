@@ -6,7 +6,8 @@ contains entirely invented XML fragments and display-field examples. Its
 canonical wire format. These are fixed expectations authored in D04-A, the
 oracle preparation step. Their fixture-only tests remain unchanged. The separate
 D04-B acceptance tests now connect these literals to the producer and checker
-under [profile 0.3.0-draft](jlegal-okf-profile-0.3.0-draft.md); fixture acceptance
+under [profile 0.3.0-draft](jlegal-okf-profile-0.3.0-draft.md), whose display
+rules the active [0.4.0-draft](jlegal-okf-profile-0.4.0-draft.md) keeps; fixture acceptance
 alone does not establish producer conformance.
 
 ## Authority and scope

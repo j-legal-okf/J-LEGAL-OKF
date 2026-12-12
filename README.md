@@ -11,7 +11,7 @@ J-LEGAL-OKFは、日本の国法令を対象に、原典を保持しながら再
 
 ## 採用している規範とデータ形式
 
-現行の規範プロファイル（0.3.0-draft）はe-Govの法令標準XMLを入力とし、`jori-corpus/v3`を正準形式、`jori-manifest/v5`を取得・変換証跡を含むmanifest、公式Open Knowledge Format v0.2に形を合わせたbundle（OKF v0.2-shaped）を出力投影として採用します。同仕様への適合性試験は行っていません。原典忠実性、構造保持、出典追跡可能性、決定論的変換、derived knowledgeの分離を優先し、未レビューの構造を推測・平坦化しないfail-closedの方針です。詳細は[規範プロファイル](docs/jlegal-okf-profile-0.3.0-draft.md)を参照してください。既知の制限とfail-closed挙動の一覧は[`docs/known-limitations.md`](docs/known-limitations.md)にまとめています。
+現行の規範プロファイル（0.4.0-draft）はe-Govの法令標準XMLを入力とし、`jori-corpus/v3`を正準形式、`jori-manifest/v5`を取得・変換証跡を含むmanifest、公式Open Knowledge Format v0.2に形を合わせたbundle（OKF v0.2-shaped）を出力投影として採用します。バンドルには、固定の規則で原典から抽出した定義語と条文参照の索引（`derived/relations.json`）が入ります。抽出規則はまだ開発中で、索引は暫定です。同仕様への適合性試験は行っていません。原典忠実性、構造保持、出典追跡可能性、決定論的変換、derived knowledgeの分離を優先し、未レビューの構造を推測・平坦化しないfail-closedの方針です。詳細は[規範プロファイル](docs/jlegal-okf-profile-0.4.0-draft.md)を参照してください。既知の制限とfail-closed挙動の一覧は[`docs/known-limitations.md`](docs/known-limitations.md)にまとめています。
 
 ## Akoma Ntosoとの関係
 
@@ -27,8 +27,9 @@ specifications, synthetic fixtures, and their regression tests. Private
 research repositories consume this core as a dependency; they do not carry
 the authoritative public-core implementation forward.
 
-The normative 0.3.0-draft preservation policy is in
-[the public profile](docs/jlegal-okf-profile-0.3.0-draft.md). In brief,
+The normative preservation policy is in
+[the 0.4.0-draft profile](docs/jlegal-okf-profile-0.4.0-draft.md) and the
+0.3.0-draft sections it incorporates. In brief,
 source fidelity, structural preservation, source traceability, deterministic
 conversion, and separation of derived knowledge take precedence over generated
 readability. v0.1 accepts only e-Gov national-law XML; it keeps source,
@@ -38,12 +39,19 @@ diagnostics, and the OKF v0.2-shaped export projection are retained; the
 profile does not adopt example IDs, diagnostics, or bundle layouts from
 external review material.
 
-Profile 0.3.0-draft corrects inline character-data rendering and requires the
-complete version-bound source-display body, preserving canonical CR and CRLF.
-Old bundles require their historical verifier for reproduction and recompilation
-from original XML for new acceptance; schema strings are not an in-place
-migration. The coordinated converter/adapter/exporter tuple and inherited rules
-are in [the active profile](docs/jlegal-okf-profile-0.3.0-draft.md).
+Profile 0.4.0-draft adds `derived/relations.json` to every bundle: defined
+terms and provision references found by fixed rules in the embedded source XML,
+each bound to canonical nodes and to a position in the source. Validation
+rebuilds the index from the source and requires byte equality. The rules are
+still provisional (ruleset `1-dev`), and the index is not legal interpretation;
+see [known limitations](docs/known-limitations.md#6-relations-index).
+[`examples/external_citations/`](examples/external_citations/README.md) shows
+how an application can link citations of other laws to bundles it holds.
+Profile 0.3.0-draft's character-data rendering and complete source-display
+grammar are unchanged. Old bundles require their historical verifier for
+reproduction and recompilation from original XML for new acceptance; schema
+strings are not an in-place migration. The coordinated tuple is in
+[the active profile](docs/jlegal-okf-profile-0.4.0-draft.md#supported-version-tuple).
 
 This initial slice includes canonical corpus IDs and hashes, deterministic
 compilation/manifest/projection processing, validation diagnostics, generic
@@ -79,8 +87,8 @@ For local development, run `python -m pip install -e '.[dev]'`, then
 - [`CHANGELOG.md`](CHANGELOG.md) — notable changes, Keep a Changelog format.
 - [`docs/licensing-and-attribution.md`](docs/licensing-and-attribution.md) —
   license, dependency licenses, and fixture provenance.
-- [`docs/jlegal-okf-profile-0.3.0-draft.md`](docs/jlegal-okf-profile-0.3.0-draft.md)
-  — the normative 0.3.0-draft profile.
+- [`docs/jlegal-okf-profile-0.4.0-draft.md`](docs/jlegal-okf-profile-0.4.0-draft.md)
+  — the normative 0.4.0-draft profile, including the relations index.
 - [`docs/known-limitations.md`](docs/known-limitations.md) — consolidated
   known limitations and fail-closed behavior.
 - [`docs/okf-v0.2-mapping.md`](docs/okf-v0.2-mapping.md) — OKF v0.2 standard
@@ -122,7 +130,8 @@ delivery. To record licensing facts about a corpus and the bundle exported
 from it, assert them explicitly with `jlegal compile --rights <file.json>`
 (`source_license`, `bundle_license`, `redistribution_allowed`,
 `commercial_use_allowed`) — see
-[docs/jlegal-okf-profile-0.3.0-draft.md](docs/jlegal-okf-profile-0.3.0-draft.md#rights-metadata).
+[the rights metadata contract](docs/jlegal-okf-profile-0.3.0-draft.md#rights-metadata),
+incorporated by the active profile.
 Compiling without it records no rights area at all.
 
 ## Offline synthetic example
@@ -159,10 +168,10 @@ different triggers, and a single commit rarely bumps more than one:
 
 | System | Example | Changes when |
 |---|---|---|
-| Profile / spec | `J-LEGAL-OKF/0.3.0-draft` | the normative profile is revised |
+| Profile / spec | `J-LEGAL-OKF/0.4.0-draft` | the normative profile is revised |
 | git tag (SemVer) | `v0.1.0-draft.1` | a release is cut |
 | Python package (PEP 440) | `0.1.0.dev1` | a distribution is built |
-| wire schema id | `jori-corpus/v3`, `jori-manifest/v5`, `jlegal-okf-bundle/v1` | an on-wire contract changes |
+| wire schema id | `jori-corpus/v3`, `jori-manifest/v5`, `jlegal-okf-bundle/v3`, `jlegal-relations/v1` | an on-wire contract changes |
 
 `jlegal --version` and `python -m jlegal_okf --version` print the Python
 package version together with the profile version, since confusing the two

@@ -8,8 +8,11 @@ regression fixture, not a law, a government publication, or a source for legal
 use. Because the XSD does not define a `LawId` attribute, the regression passes
 the synthetic admission ID explicitly as the reviewed adapter mapping. The current
 companion is
-[`synthetic_egov_structure_matrix.profile-0.3.0-draft.golden.json`](../examples/fixtures/synthetic_egov_structure_matrix.profile-0.3.0-draft.golden.json),
-test-only data under the `jlegal-synthetic-golden/v1` schema. The unchanged
+[`synthetic_egov_structure_matrix.profile-0.4.0-draft.golden.json`](../examples/fixtures/synthetic_egov_structure_matrix.profile-0.4.0-draft.golden.json),
+test-only data under the `jlegal-synthetic-golden/v1` schema. Its canonical
+corpus, crosswalk and projection bytes equal those of the unchanged
+[0.3.0-draft golden](../examples/fixtures/synthetic_egov_structure_matrix.profile-0.3.0-draft.golden.json),
+which is retained for historical reproduction. The unchanged
 [`synthetic_egov_structure_matrix.golden.json`](../examples/fixtures/synthetic_egov_structure_matrix.golden.json)
 records profile 0.2.0-draft and is retained for historical reproduction only.
 

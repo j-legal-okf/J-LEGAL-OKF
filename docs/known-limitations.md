@@ -4,8 +4,10 @@
 
 This document collects, in one place, the known limitations and fail-closed
 behaviors that were previously scattered across
-[`README.md`](../README.md), [`SECURITY.md`](../SECURITY.md), and
-[`docs/jlegal-okf-profile-0.3.0-draft.md`](jlegal-okf-profile-0.3.0-draft.md).
+[`README.md`](../README.md), [`SECURITY.md`](../SECURITY.md), and the
+active [`docs/jlegal-okf-profile-0.4.0-draft.md`](jlegal-okf-profile-0.4.0-draft.md)
+with the [0.3.0-draft](jlegal-okf-profile-0.3.0-draft.md) sections it
+incorporates; section links below point to the incorporated text.
 It does not introduce new facts — every statement below is transcribed or
 summarized from the reference implementation (`src/jlegal_okf/`) or from
 one of those existing documents, each cited at point of use. Where those
@@ -96,18 +98,19 @@ supplementary provisions, amendment provisions (with
 - **Source-preserving only for legal relations.** Multiple effective dates in
   one supplementary-provision sentence, references, incorporation by
   reference, read-as clauses, and delegation clauses are retained as exact
-  source text and carried into the projection and source concepts. v0.1 does
-  not structure, resolve, or infer any relation or legal meaning from those
-  sentences. In particular, multiple dates do not populate
-  `Temporal.valid_from`/`valid_to`, and the reference, incorporation,
-  read-as, and delegation sentences do not create graph edges or derived
-  assertions.
+  source text and carried into the projection and source concepts. The
+  relations index (§6) lists some defined terms and provision references by
+  fixed rules, with positions; it does not infer legal meaning, and nothing
+  else is structured. In particular, multiple dates do not populate
+  `Temporal.valid_from`/`valid_to`, and incorporation, read-as, and
+  delegation sentences do not create graph edges or derived assertions.
 
 ## 2. Input parsing posture
 
-Canonical text under profile 0.3.0-draft is character data, including Ruby/Rt,
-Sup/Sub, Line and accepted Style leaves. Inline boundaries and attributes remain
-in the original XML and cannot be reconstructed from plain text alone. The
+Canonical text, defined in profile 0.3.0-draft and unchanged in 0.4.0-draft,
+is character data, including Ruby/Rt, Sup/Sub, Line and accepted Style leaves.
+Inline boundaries and attributes remain in the original XML and cannot be
+reconstructed from plain text alone. The
 source concept has an exact stored-body grammar that preserves canonical CR and
 CRLF, but this does not guarantee how a Markdown renderer displays it. Consumers
 must treat source as text, without executing HTML or instructions.
@@ -115,7 +118,8 @@ must treat source as text, without executing HTML or instructions.
 Old profile/corpus/recipe tuples are rejected before reference replay. Preserve
 their original artifacts and pinned historical environment for reproduction;
 recompile original XML to obtain the new tuple. See the
-[active version and display contract](jlegal-okf-profile-0.3.0-draft.md).
+[active version tuple](jlegal-okf-profile-0.4.0-draft.md#supported-version-tuple)
+and the [display contract](jlegal-okf-profile-0.3.0-draft.md#complete-source-display-grammar).
 
 XML paths share the bounded reader/parser in `src/jlegal_okf/input_limits.py`
 ([`SECURITY.md`, "Known parser posture"](../SECURITY.md#known-parser-posture)):
@@ -225,14 +229,13 @@ XML paths share the bounded reader/parser in `src/jlegal_okf/input_limits.py`
   disagreement) and `jlegal export-okf` fails closed with
   `JLEGAL_OKF_SOURCE_REQUIRED` (or `..._MISMATCH`) if `--source` is
   omitted or wrong.
-- **Known limitation — the multi-source ledger is unused.** The bundle
-  format still defines a `references/source-reference.json` hash ledger
-  for a genuinely multi-source corpus, but no adapter in this profile
-  currently produces one; every corpus this reference implementation
-  builds is single-source, and `validate-okf --verify-source` only
-  supports that single-source `references/source.xml` embed path — it
-  fails closed with `JLEGAL_OKF_VERIFY_SOURCE_UNSUPPORTED` rather than
-  silently skipping the check if a bundle used the ledger instead.
+- **Known limitation — one embedded source per bundle.** Profile 0.4.0-draft
+  accepts only `references/source.xml`; the earlier
+  `references/source-reference.json` hash ledger is refused
+  (`JLEGAL_OKF_RELATIONS_SOURCE_UNSUPPORTED`), because the relations index is
+  rebuilt from the embedded XML. A genuinely multi-source corpus therefore
+  cannot be exported; no adapter in this profile produces one
+  ([profile §"Bundle file set and source requirement"](jlegal-okf-profile-0.4.0-draft.md#bundle-file-set-and-source-requirement)).
 - `jlegal validate-source --report` produces an observation
   (`jlegal-egov-admission/v1`), not an authority `compile` trusts instead
   of rechecking the XML itself.
@@ -357,11 +360,145 @@ descendants, and it requires Linux with a filesystem that accepts
 `tests/test_isolated.py` and `tests/test_cli_isolated.py`; see the
 [security policy](../SECURITY.md#isolated-compilation-and-export).
 
+## 6. Relations index
+
+`derived/relations.json` is produced by the fixed rules described in
+[profile §"Ruleset"](jlegal-okf-profile-0.4.0-draft.md#ruleset). What they do not
+cover is listed here. A form outside the rules is either absent from the index or
+recorded as unresolved; it is never linked by guesswork.
+
+- **The ruleset is provisional.** Every index currently carries `ruleset`
+  `1-dev` (`src/jlegal_okf/relations_index.py` `RULESET`), and results report
+  `ruleset_provisional: true`. The plan is to fix the rules as `1` and then
+  refuse `1-dev`, which would require regenerating indexes from the source
+  XML. Do not keep a `1-dev` index as long-term data.
+- **Coverage is limited to the main provision.** Supplementary provisions,
+  amendment text, tables, quoted structures, and deleted or hidden elements
+  with their descendants are not read. References are looked for only in
+  `Sentence` elements directly under `ParagraphSentence` or `ItemSentence`, so
+  sentences in item subdivisions (`Subitem1Sentence` and below) and in an
+  item's `Column` elements are not searched for references; only the
+  definition rules `D3` and `D4` read item-subdivision sentences. Only
+  sentences without child elements are matched (`src/jlegal_okf/relations.py`
+  `extract`). `D1` and `D2` check the paragraph (and `D1` the item) for
+  deletion or hiding, so a hidden `Sentence` inside an active paragraph can
+  still match them; `D3`–`D5` check the sentence, its container and every
+  ancestor.
+- **Definitions take five fixed shapes only** (`D1`–`D5`, see
+  [profile §"Ruleset"](jlegal-okf-profile-0.4.0-draft.md#ruleset)). A term
+  defined by an explanation in parentheses inside running text, such as
+  「甲（乙をいう。以下同じ。）」 in the middle of a sentence, is not extracted,
+  because where the term begins is not fixed by the text; only an item
+  subdivision whose whole sentence has that form is (`D4`). Quoted definition
+  sentences (「X」とは、…をいう。) are read only directly under
+  `ParagraphSentence`; in an item (号) or subdivision they are not extracted.
+  When a paragraph sentence defines several quoted terms
+  (「甲」とは、…をいい、「乙」とは、…をいう。), only the first is extracted (`D5`). Other wordings, such as 「以下「X」と総称する。」
+  or a sentence with child elements, are not extracted, and definitions stated
+  with 「この府令」 or 「この命令」 are not extracted either. Terms are not
+  completed or inferred.
+- **Scopes are decided by the phrase only.** A scope is the whole law, the
+  nearest enclosing element named by この編 … この号, the subdivision itself for
+  a `D4` without a scope tail, or unresolved. A scope naming a list or range
+  of provisions (for example 「この章及び第N条」) or other provisions is kept as
+  written with `SCOPE_UNSUPPORTED`, and is not expanded. The phrase is
+  compared exactly as written; whitespace is not trimmed, so a padded この項
+  is `SCOPE_UNSUPPORTED` as well. The scope does not
+  record that a 以下 clause applies only after its own position, and the
+  index does not decide which of several definitions of the same term applies
+  at a given place (`src/jlegal_okf/relations.py` `extract`).
+- **Relative references cover fixed forms only.** The previous
+  or next article, paragraph or item, and the previous or next article with a
+  stated paragraph, item, 各項 or 各号, are resolved. After 前条 or 次条, a list
+  or range of paragraphs (前条第一項、第二項及び第四項, 前条第二項から第四項まで),
+  第N項各号, and a list or range of items after one stated paragraph, or without
+  a paragraph when the article has exactly one, are resolved; after 前項 or 次項,
+  各号, one item, or a list or range of items. List elements are joined by 、,
+  及び, 又は, 若しくは or 並びに, and a range includes both endpoints. A list is
+  linked only as a whole: if any element is missing, duplicated, deleted or
+  hidden, if a range's members are out of document order or not contiguous, or
+  if a number inside a range appears again among the same siblings, the whole
+  reference is unresolved with one reason, chosen in the order
+  `AMBIGUOUS_TARGET`, `NO_TARGET`, `RELATIVE_NOT_CONTIGUOUS`,
+  `INACTIVE_TARGET`; no element is linked. A reversed range or one with the
+  same endpoints, a number selected twice or inside a range of the same list,
+  several paragraphs followed by items (前条第一項及び第二項第一号), 各号 after a
+  list, a list followed by ただし書 or a similar passage word, and a list joined
+  to another origin (前条第一項、次条第一項) are recorded as `U2`. Like every
+  relative reference, a list is linked only when it is followed by a particle,
+  comma, full stop or bracket, or ends the sentence; so an item followed by a
+  subdivision letter (前条第一項第二号イ), or a list joined by 若しくは to another
+  law's citation, is recorded as `U2`. 次の各号 and 当該各号 are resolved to every
+  item of the paragraph only in a sentence directly under `ParagraphSentence`,
+  and only when the phrase is followed by a particle, comma, full stop or
+  bracket, or ends the sentence, is not immediately preceded or followed by
+  及び, 又は, 若しくは or 並びに, and is not followed by に関する. Otherwise the
+  existing records stay, usually a `U2` over the surrounding text. In an item
+  sentence they are not linked. A paragraph without items gives `NO_TARGET`;
+  if any item is deleted or hidden, the record is `INACTIVE_TARGET` and no
+  item is linked. As for every reference, text inside brackets is masked
+  before matching, so an occurrence there gets no record, and a sentence with
+  unbalanced brackets is not searched for references at all. A list of
+  articles without a law name (第三条及び第四条) is not a relative reference. A
+  citation without a law name (`R3`) is recorded as `SCOPE_UNCERTAIN` and never
+  linked.
+- **Counted and all-previous references are linked only as a whole.** 前N条, 前N項
+  and 前N号 with N of two or more are resolved to the N siblings directly before
+  the one holding the sentence, and need consecutive numbers through those
+  siblings and up to the origin. 前各項 and 前各号 are resolved to every earlier
+  sibling, also across a gap in the numbers, but each needs a valid number. A
+  deleted or hidden sibling is not skipped: the record is `INACTIVE_TARGET`. A
+  selected number that another sibling shares gives `AMBIGUOUS_TARGET`. Too few
+  earlier siblings give `RELATIVE_NOT_CONTIGUOUS` for articles and `NO_TARGET`
+  for paragraphs and items. 前各条, 次N条 and a count of one (前一項) stay `U2`.
+- **本文, ただし書 and 各号列記以外の部分 are read from the markup, not the text.**
+  They are resolved only after one paragraph: 前条 or 次条 (with one stated
+  paragraph, or none when the article has exactly one), 前項 or 次項. The target
+  is the paragraph, with the selected sentences in `passages`. 本文 and ただし書
+  need the `Function` attribute `main` or `proviso` on every sentence of the
+  paragraph, and 各号列記以外の部分 needs at least one item; otherwise the record
+  is `PASSAGE_UNAVAILABLE`, and the whole paragraph is never linked instead. A
+  sentence that begins with ただし but has no `Function` is therefore not
+  recognised as a proviso. 前段 or 後段 after a relative reference (前項前段), and
+  any of these words after an item, a list, a count, 各項 or 各号
+  (前項第二号本文, 前二項本文), stay `U2`.
+- **A count or passage followed by more is not linked in part.** When a counted,
+  all-previous or passage form is directly followed by a further number or
+  passage word (前二項、第五項, 前項ただし書の前段), the record is `U2`. The basic
+  forms do not have this check yet: in 前項、第五項, 前項 is linked and 第五項 gets
+  no record.
+- **Other laws are recognised only by a plain title, in a narrow position.**
+  The title must be a run of kanji (or 々, with に関する allowed inside) ending
+  in 法 or 法律, followed by one article, two articles joined by 及び, or a range
+  「から … まで」 whose start comes before its end. The citation must start a
+  segment of the sentence (segments are split at 、 and 。) and end that segment,
+  or be followed only by 「の規定により」 with no further reference after it. If
+  another segment of the same sentence holds any other reference, no external
+  citation is made. So 「乙法第三条に規定する者」 is recorded as `U1`
+  (`SCOPE_UNCERTAIN`), not `X1`. A law number in parentheses, a title
+  containing kana, references to cabinet orders, ordinances or rules, a third
+  listed article, and paragraph or item numbers after the article are not
+  extracted as external citations either. 同法, 本法, 各法, 両法, the law's own
+  title, and titles beginning with 旧, 前記, 当該, 改正前 or 改正後 are excluded.
+  See `src/jlegal_okf/relations.py` `extract`; `tests/test_relations_extract.py`
+  pins the 同法, parenthesised law number and 旧 cases.
+- **The index does not identify the cited law.** An `external` record holds the
+  cited title and article numbers as written. Choosing the law and its version,
+  expanding a range, and checking that an article exists are left to the
+  application; the
+  [reference example](../examples/external_citations/README.md) does this for
+  `X1` only and reports ranges as text.
+- **Positions are source-XML coordinates.** They index the sentence's character
+  data, not canonical node text, which can include headings and descendants.
+- **Validation parses the source XML every time.** Ordinary `validate-okf`
+  now admits and parses the embedded XML to rebuild the index. Its time and
+  memory cost has not been measured against earlier profiles.
+
 ## Scope: LLM audition is not part of v0.1
 
 LLM execution, audition, enrichment, and provider integration are excluded
 from this initial public-core slice
-([profile §"Exclusions"](jlegal-okf-profile-0.3.0-draft.md#exclusions);
+([profile §"Exclusions"](jlegal-okf-profile-0.4.0-draft.md#exclusions);
 [`README.md`](../README.md)). To state this explicitly: LLM audition is
 maintained as an independent responsibility of a Private overlay, and it is
 not included in v0.1's required public-core implementation. A Private

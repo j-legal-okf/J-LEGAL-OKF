@@ -11,7 +11,7 @@ include CONTRIBUTING.md
 include GOVERNANCE.md
 include SECURITY.md
 recursive-include docs *.md
-recursive-include examples *.xml *.json
+recursive-include examples *.xml *.json *.py *.md
 recursive-include tests *.py
 recursive-include src/jlegal_okf *.py
 
