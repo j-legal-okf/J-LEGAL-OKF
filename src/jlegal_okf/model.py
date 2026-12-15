@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 from datetime import date
 from enum import Enum
 import hashlib
@@ -12,7 +12,10 @@ import unicodedata
 import uuid
 from typing import Any, Iterable
 
+from .egov_structure import FIGURES_ATTR, LISTS_ATTR, StructureBudget, validate_attributes
+
 SCHEMA = "jori-corpus/v3"
+EGOV_SCHEMA = "jori-corpus/v4"
 ID_NAMESPACE = uuid.UUID("9b7b7100-8305-5e41-b8d4-e541ce517491")
 _WS = re.compile(r"[\t\n\r\f\v ]+")
 _LOCATOR = re.compile(r"^/law(?:/[a-z][a-z0-9_-]*)+$")
@@ -184,8 +187,9 @@ class LegalNode:
     law_id: str = field(init=False)
     node_id: str = field(init=False)
     version_id: str = field(init=False)
+    _structure_budgets: InitVar[dict[str, StructureBudget] | None] = field(default=None, kw_only=True)
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, _structure_budgets: dict[str, StructureBudget] | None) -> None:
         if any(not isinstance(value,str) for value in (self.jurisdiction,self.authority,self.locator,self.text)) or any(value is not None and not isinstance(value,str) for value in (self.law_number_key,self.source_law_key,self.label,self.heading)):
             raise ValueError("NODE_STRING")
         if not normalize_identifier(self.jurisdiction,authority_or_jurisdiction=True) or not normalize_identifier(self.authority,authority_or_jurisdiction=True) or not normalize_identifier(self.locator):
@@ -202,6 +206,13 @@ class LegalNode:
         if len({key for key,_ in self.attributes}) != len(self.attributes): raise ValueError("NODE_ATTRIBUTES_DUPLICATE")
         object.__setattr__(self, "attributes", tuple(sorted(self.attributes)))
         law_id = law_identifier(self.jurisdiction, self.authority, self.law_number_key, self.source_law_key)
+        if self.source.adapter == "egov_xml" and any(k in (LISTS_ATTR, FIGURES_ATTR) for k, _ in self.attributes):
+            # The reader shares limits by recomputed identity, never by a
+            # caller's claim about which law a row belongs to.
+            budget = StructureBudget()
+            if _structure_budgets is not None:
+                budget = _structure_budgets.setdefault(law_id, budget)
+            validate_attributes(self.kind.value, dict(self.attributes), len(self.text), budget)
         node_id = node_identifier(law_id, self.locator)
         object.__setattr__(self, "law_id", law_id)
         object.__setattr__(self, "node_id", node_id)
@@ -217,7 +228,8 @@ class LegalNode:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "schema": SCHEMA, "jurisdiction": self.jurisdiction, "authority": self.authority, "law_number_key": self.law_number_key,
+            "schema": EGOV_SCHEMA if self.source.adapter == "egov_xml" else SCHEMA,
+            "jurisdiction": self.jurisdiction, "authority": self.authority, "law_number_key": self.law_number_key,
             "source_law_key": self.source_law_key, "law_id": self.law_id, "node_id": self.node_id, "version_id": self.version_id,
             "parent_id": self.parent_id, "kind": self.kind.value, "locator": self.locator, "depth": self.depth, "ordinal": self.ordinal,
             "branch": list(self.branch), "label": self.label, "heading": self.heading, "attributes": dict(self.attributes), "text": self.text,
@@ -225,16 +237,27 @@ class LegalNode:
         }
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "LegalNode":
+    def from_dict(cls, raw: dict[str, Any], *,
+                  _structure_budgets: dict[str, StructureBudget] | None = None) -> "LegalNode":
         expected = {"schema", "jurisdiction", "authority", "law_number_key", "source_law_key", "law_id", "node_id", "version_id", "parent_id", "kind", "locator", "depth", "ordinal", "branch", "label", "heading", "attributes", "text", "temporal", "source"}
         if not isinstance(raw, dict):
             raise ValueError("NODE_KEYS")
-        if "schema" in raw and raw["schema"] != SCHEMA:
-            raise ValueError(f"CORPUS_SCHEMA_UNSUPPORTED: received {raw['schema']!r}, expected {SCHEMA!r}")
+        source = raw.get("source")
+        schema = EGOV_SCHEMA if isinstance(source, dict) and source.get("adapter") == "egov_xml" else SCHEMA
+        if "schema" in raw and raw["schema"] != schema:
+            raise ValueError(f"CORPUS_SCHEMA_UNSUPPORTED: received {raw['schema']!r}, expected {schema!r}")
         if set(raw) != expected or not isinstance(raw["attributes"], dict):
             raise ValueError("NODE_KEYS")
         if not isinstance(raw["branch"], list) or not all(isinstance(x,int) for x in raw["branch"]): raise ValueError("BRANCH_TYPE")
-        node = cls(jurisdiction=raw["jurisdiction"], authority=raw["authority"], law_number_key=raw["law_number_key"], source_law_key=raw["source_law_key"], locator=raw["locator"], kind=NodeKind(raw["kind"]), depth=raw["depth"], text=raw["text"], temporal=Temporal.from_dict(raw["temporal"]), source=SourceRef.from_dict(raw["source"]), parent_id=raw["parent_id"], ordinal=raw["ordinal"], branch=tuple(raw["branch"]), label=raw["label"], heading=raw["heading"], attributes=tuple(raw["attributes"].items()))
+        node = cls(
+            jurisdiction=raw["jurisdiction"], authority=raw["authority"],
+            law_number_key=raw["law_number_key"], source_law_key=raw["source_law_key"],
+            locator=raw["locator"], kind=NodeKind(raw["kind"]), depth=raw["depth"], text=raw["text"],
+            temporal=Temporal.from_dict(raw["temporal"]), source=SourceRef.from_dict(raw["source"]),
+            parent_id=raw["parent_id"], ordinal=raw["ordinal"], branch=tuple(raw["branch"]),
+            label=raw["label"], heading=raw["heading"], attributes=tuple(raw["attributes"].items()),
+            _structure_budgets=_structure_budgets,
+        )
         for field_name in ("law_id", "node_id", "version_id"):
             if raw[field_name] != getattr(node, field_name):
                 raise ValueError(f"RECOMPUTED_{field_name.upper()}")

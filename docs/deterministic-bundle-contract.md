@@ -4,13 +4,16 @@
 
 Design revision 1, 2026-10-06; text/display implementation status updated
 2026-10-08. This is the acceptance contract, not a claim that current tools
-enforce every row below. The active
-[0.3.0-draft profile](jlegal-okf-profile-0.3.0-draft.md) activates the coordinated
-text/display tuple under [Version transition](#version-transition).
+enforce every row below. The
+[0.3.0-draft profile](jlegal-okf-profile-0.3.0-draft.md) activated the coordinated
+text/display tuple under [Version transition](#version-transition). The
+[0.4.0-draft transition](#transition-to-040-draft) added the relations index.
+The [0.5.0-draft transition](#transition-to-050-draft) specifies the
+development tuple, text and structure rules for this checkout.
 Existing rules retain their definitions. `T` identifies a requirement introduced
 as a target in this design; DB-DISPLAY-1 is now implemented, while the other `T`
 rows remain pending. The executable fixed-case requirements are separately
-identified in [requirements.json](../examples/conformance/requirements.json).
+identified in [requirements-profile-0.5.0-draft.json](../examples/conformance/requirements-profile-0.5.0-draft.json).
 
 No result here certifies legal truth, source authenticity, completeness of all
 applicable law, or correctness of a legal answer. Hash agreement establishes
@@ -41,8 +44,9 @@ assurance; see [the diagnostic map](validator-layers.md).
 Rule sources are the unchanged provisions inherited from the prior profile's
 [preservation levels](jlegal-okf-profile-0.2.0-draft.md#preservation-levels),
 [provenance policy](jlegal-okf-profile-0.2.0-draft.md#provenance-normalization-and-validation-policy),
-[rights metadata](jlegal-okf-profile-0.2.0-draft.md#rights-metadata), the unchanged
-[normalization catalog](normalization-rules.md), and the
+[rights metadata](jlegal-okf-profile-0.2.0-draft.md#rights-metadata), the
+[0.5.0-draft overrides](jlegal-okf-profile-0.5.0-draft.md#normative-inheritance-and-precedence),
+the [normalization catalog](normalization-rules.md), and the
 [fixed-case specification](conformance-suite.md). Counts and projection
 identities additionally cite the reference definitions below. Target rules are
 specified by this document; they are not attributed to an external legal rule.
@@ -61,33 +65,34 @@ implementation and must not be reported as an available CLI feature.
 | DB-COUNTS-1 / C | Manifest counts in `manifest_for()` and `verify_manifest()`; parsed canonical files | Every count is an integer excluding booleans, at least zero, and equals its definition below | `MANIFEST_TYPES`, `MANIFEST_COUNT_TAMPERED`; checker `MANIFEST_TYPES`, `MANIFEST_COUNTS` | For three nodes in one law, empty crosswalk and two projections: `(3,1,0,2)` / change only law or crosswalk count to 999 and reseal: reject. Values are independently counted, not trusted from the producer. |
 | DB-PROJECTION-1 / C | Full-node projection policy; supported corpus versions | Exactly one projection per substantive node version; no law-root projection, duplicates, missing or surplus records; all copied fields and evidence agree | `PROJECTION_DERIVATION_MISMATCH`, `PROJECTION_DUPLICATE`; checker `PROJECTION_SET`, `PROJECTION_CONTENT`, `PROJECTION_SOURCE` | One non-root version maps to one record, even for empty text / duplicate it while keeping the same total by removing another: reject. |
 | DB-PROJECTION-2 / C | Identity rule below; `jori-projection/v1` | `projection_version` is exactly string `"1"`; ID equals the defined digest and is unique within the submitted set | Reference `PROJECTION_DERIVATION_MISMATCH`; checker `PROJECTION_VERSION`, `PROJECTION_IDENTITY`, `PROJECTION_ID_DUPLICATE` (malformed fields: `PROJECTION_SCHEMA`) | Another producer implements the same rule and uses `"1"`: accept / `"test-1"`, integer 1, unknown version, one wrong ID or identical IDs: reject even after resealing. |
-| DB-TEXT-1 / C | `JLEGAL-TEXT-PRESERVE-1`; reviewed source tree | Concatenate character data with only the profile's structural XML-whitespace exception; retain meaningful structure/attributes in their declared representation and source bytes | Checker `NODE_TEXT`, `NODE_ATTRIBUTES`; unsupported structure: `EGOV_XML_UNSUPPORTED_STRUCTURE:<tag>` | `<Style>abc</Style>` contributes `abc`, not markup; `<Sentence>A<Sup>2</Sup>B</Sentence>` gives `A2B` / insert XML serialization into canonical text: reject. Expectations are read from invented XML and the published rule. |
+| DB-TEXT-1 / C | `JLEGAL-TEXT-PRESERVE-2`, `JLEGAL-ATTR-LISTS-1` and `JLEGAL-ATTR-FIGURES-1` on the admitted tree | Concatenate character data with only the profile's structural XML-whitespace exception; retain meaningful structure/attributes in their declared representation and source bytes | Checker `NODE_TEXT`, `NODE_ATTRIBUTES`; unsupported structure: `EGOV_XML_UNSUPPORTED_STRUCTURE:<tag>` | `<Style>abc</Style>` contributes `abc`, not markup; `<Sentence>A<Sup>2</Sup>B</Sentence>` gives `A2B` / insert XML serialization into canonical text: reject. Expectations are read from invented XML and the published rule. |
 | DB-DISPLAY-1 / T (implemented) | Source concept with canonical node; strict display acceptance | Exactly the body grammar below, with a version-bound payload equal to canonical text; no added prose and no markerless fallback | Reference `JLEGAL_OKF_SOURCE_CONTENT`; checker `SOURCE_DISPLAY_CONTRACT` | Exact empty or whitespace-only payload: accept / absent marker, changed payload or commentary before/after the body: reject strict display acceptance. Format-floor results remain separate. |
 | DB-TIME-1 / C | Profile, conversion history; same fixed source, recipe, corpus ID, rules, environment and assertions | All canonical and bundle file bytes agree across executions when `converted_at` is fixed; do not include local paths or execution durations in artifacts | Existing relation checks; `target: REPRODUCIBILITY_MISMATCH` for execution evidence | Run in two directories with the same explicit corpus ID / same fixed recipe but one byte or one file differs: reject. A changed filename-derived corpus ID is instead a different recipe, not a reproducibility comparison. |
 | DB-REPLAY-1 / T | Profile, source re-verification; explicit source and supported recipe | Source input is rechecked; source-to-canonical reproduction and evidence are bound to the exact bundle, recipe, code and dependencies | `MANIFEST_REPLAY_SOURCE_REQUIRED`, `MANIFEST_REPLAY_SOURCE_MISMATCH`, `MANIFEST_REBUILD_CORPUS`; `target: USE_EVIDENCE_INSUFFICIENT` | Matching independently observed replay is evidence for that input / hash-only validation, evidence for another bundle, or unknown converter recipe: hold use eligibility. |
-| DB-MULTISOURCE-1 / C | Profile, single-source limitation | Strict source re-verification accepts exactly the supported single XML source; a multi-source hash ledger is not a substitute | `JLEGAL_OKF_VERIFY_SOURCE_UNSUPPORTED` | One admitted embedded XML source / two-source ledger: retain if otherwise valid for archival handling, but report unsupported for this source-reverified path. |
+| DB-MULTISOURCE-1 / C | Profile, single-source limitation | Strict source re-verification accepts exactly the supported single XML source; a multi-source hash ledger is not a substitute | `JLEGAL_OKF_RELATIONS_SOURCE_REQUIRED`, `JLEGAL_OKF_RELATIONS_SOURCE_UNSUPPORTED` | Accept one admitted embedded XML source. Reject ledger-only bundles even without source replay. |
 | DB-TEMPORAL-1 / T | Profile's unknown-date preservation; request with explicit date | Unknown and evidence-backed unbounded endpoints are distinct in separate use evidence; all requested temporal conditions have independently checkable support | `target: USE_TIME_UNKNOWN`, `target: USE_TIME_CONFLICT`, `target: USE_OUTSIDE_INTERVAL` | Finite supported interval contains the date / null start, conflicting versions, or expiry of evidence: no eligible result. See the decision table below. |
-| DB-RIGHTS-1 / C | Profile, rights metadata; optional caller assertion | Exact four keys and types, not all null; v5/v1 without assertion or v6/v2 with assertion; canonical and exported values agree | `RIGHTS_SHAPE`, `RIGHTS_VALUES`, `RIGHTS_EMPTY`, `JLEGAL_OKF_RIGHTS_MISMATCH` | An opaque assertion may retain an unknown permission as null / change that null to true only in the export and reseal: reject the canonical/export mismatch. A URL or a caller-supplied true value is not evidence of verified permission. |
-| DB-PARSER-1 / T | Admission and parser policy; bounded local input | No DTD or entity declarations, external entities or external resolution; predefined XML entities and numeric character references follow the character-data rule; explicit byte/depth/element/time/memory limits; no committed partial output on failure | Existing e-Gov admission diagnostics; generic limit diagnostics to be fixed with their parser implementation | Small invented input within the selected bounds / one unit over a bound or external entity: reject and preserve the prior output. Numeric generic limits remain an implementation prerequisite, not a current guarantee. |
+| DB-RIGHTS-1 / C | Profile, rights metadata; optional caller assertion | Use v5/v3 without an assertion or v6/v3 with one. If present, require the four keys and their types, at least one non-null value, and agreement between canonical and exported values | `RIGHTS_SHAPE`, `RIGHTS_VALUES`, `RIGHTS_EMPTY`, `JLEGAL_OKF_RIGHTS_MISMATCH` | An opaque assertion may retain an unknown permission as null / change that null to true only in the export and reseal: reject the canonical/export mismatch. A URL or a caller-supplied true value is not evidence of verified permission. |
+| DB-PARSER-1 / T | Admission and parser policy; bounded local input | No DTD or entity declarations, external entities or external resolution; predefined XML entities and numeric character references follow the character-data rule; explicit byte/depth/element/time/memory limits; no committed partial output on failure | Existing e-Gov admission diagnostics; additional process limits remain outside ordinary admission | Small invented input within the selected bounds / one unit over a bound or external entity: reject and preserve the prior output. See the security policy for implemented limits and their scope. |
 | DB-USE-1 / T | Purpose-specific request and the four decisions above | All mandatory predicates in the use table hold; retrieval rank, model output and manually entered dates never substitute for evidence | `target: USE_EVIDENCE_INSUFFICIENT`, `target: USE_REFERENCE_UNRESOLVED`, `target: USE_VERSION_CONFLICT`, `target: USE_INCOMPLETE_SEARCH` | Complete, fresh evidence for one reviewed request may pass / truncated search or unresolved necessary reference: hold, even when bundle hashes agree. |
 | DB-ORACLE-1 / C | Fixed-case suite and measurement separation | Fixed source-authored expected values, independent checker and tamper tests; executing the producer is a separate observation | Existing checker case/relation failures; missing observation stays `not_checked` | Independently enumerate text and counts / bless regenerated golden values solely because the producer emitted them: reject the acceptance argument. |
 
 ### Applicable contract versions
 
-The `C` rows clarify `J-LEGAL-OKF/0.2.0-draft` with `jori-corpus/v2`,
-`jori-projection/v1` / `"1"`, and the v5/v1 or rights-bearing v6/v2
-manifest/bundle pair. DB-PROJECTION-1/2 use the projection policy independently
-of producer name/version; DB-RIGHTS-1 selects the appropriate pair. These
-requirements carry forward unchanged to the active coordinated tuple below.
+The `C` rows originally clarified `J-LEGAL-OKF/0.2.0-draft` with
+`jori-corpus/v2`, `jori-projection/v1` / `"1"`, and the v5/v1 or
+rights-bearing v6/v2 manifest/bundle pair. The matrix above uses the
+[development tuple](jlegal-okf-profile-0.5.0-draft.md#supported-version-tuple).
+DB-PROJECTION-1/2 apply independently of producer name and version.
+DB-RIGHTS-1 selects the manifest and bundle combination.
 DB-COUNTS-1 and DB-PROJECTION-2 clarify existing output formats. At design
 review, their checker enforcement was incomplete; the
 [conformance suite](conformance-suite.md#acceptance-contract-and-current-gaps)
 records subsequent implementation status. DB-TEXT-1 is an existing rule whose
 observed markup discrepancy was corrected in the coordinated 0.3.0-draft tuple.
 
-The `T` rows apply only to the new strict acceptance path under
-`J-LEGAL-OKF/0.3.0-draft` and its coordinated tuple. Only DB-DISPLAY-1 is
-implemented by this revision; the remaining `T` rows require their later work.
+The `T` rows apply only to the strict acceptance path introduced under
+`J-LEGAL-OKF/0.3.0-draft` and carried forward by 0.4.0-draft and 0.5.0-draft.
+Only DB-DISPLAY-1 is fully implemented. The other `T` rows remain targets.
 DB-DISPLAY-1 has its complete, now-enforced grammar here; DB-TEMPORAL-1 and DB-USE-1 use the
 request decision table. DB-REPLAY-1 and DB-PARSER-1 require separately versioned
 execution-evidence and parser-limit contracts before implementation acceptance.
@@ -114,8 +119,8 @@ projection records `P`:
 
 Syntax, uniqueness, hierarchy and semantic checks remain independent. Correct
 counts do not excuse malformed rows, duplicates, invalid crosswalk targets or
-wrong projection content. The current seven fixed cases require an empty
-crosswalk and one source law; they are not a general nonempty-crosswalk test.
+wrong projection content. The fixed artifact cases require an empty crosswalk
+and one source law. A general nonempty-crosswalk test is outside their scope.
 Recompute enclosing hashes in negative tests so a checksum failure cannot mask
 these predicates. Test wrong positive values, wrong zero, negative values,
 booleans and strings; a correctly counted zero is valid.
@@ -168,8 +173,9 @@ profile failure solely because the producer name differs.
 
 ### Character data and display grammar
 
-The existing text rule remains unchanged: no NFKC, stripping, case folding,
-Ruby removal or inferred punctuation on canonical text. Sup/Sub, Ruby/Rt and
+[`JLEGAL-TEXT-PRESERVE-2`](jlegal-okf-profile-0.5.0-draft.md#character-data)
+retains the previous restrictions on canonical text. Do not apply NFKC,
+stripping, case folding, Ruby removal or inferred punctuation. Sup/Sub, Ruby/Rt and
 reviewed Style content contribute character data in source order; their markup
 is not inserted into text. Structure and attributes must stay traceable to the
 retained XML and the reviewed canonical representation. Unsupported nontrivial
@@ -275,11 +281,10 @@ assurance levels there. An empty `verified` is not evidence of a legal review.
 
 ## Version transition
 
-The following coordinated text/display transition is implemented under
-[profile 0.3.0-draft](jlegal-okf-profile-0.3.0-draft.md). The left column records
-the preserved historical tuple, not a second currently supported recipe.
+The following historical table records the text/display transition to
+[profile 0.3.0-draft](jlegal-okf-profile-0.3.0-draft.md).
 
-| Identifier | Historical | Active coordinated tuple and reason |
+| Identifier | 0.2.0-draft | 0.3.0-draft and reason |
 | --- | --- | --- |
 | Profile | `J-LEGAL-OKF/0.2.0-draft` | `J-LEGAL-OKF/0.3.0-draft`: explicit acceptance and changed output contract |
 | Canonical wire schema | `jori-corpus/v2` | `jori-corpus/v3`: prevent silent reinterpretation of old text/identity products |
@@ -315,6 +320,51 @@ original bytes for a new bundle; never patch the schema string, hashes or IDs
 in place to simulate migration. An old environment is for reproduction of its
 historical result, not automatic fallback after new acceptance fails.
 
+### Transition to 0.4.0-draft
+
+The [0.4.0-draft profile](jlegal-okf-profile-0.4.0-draft.md) adds
+`derived/relations.json`. Both columns describe historical recipes.
+
+| Identifier | 0.3.0-draft | 0.4.0-draft and reason |
+| --- | --- | --- |
+| Profile | `J-LEGAL-OKF/0.3.0-draft` | `J-LEGAL-OKF/0.4.0-draft`: new required bundle file and source requirement |
+| Canonical wire schema, converter, e-Gov adapter, projection | `jori-corpus/v3`, `JORI Engine` / `0.2.0-draft`, `egov_xml` / `2`, `jori-projection/v1` | Retain: canonical corpus, crosswalk and projection bytes are unchanged for the same source, recipe and inputs |
+| Reference exporter | `jlegal-okf-exporter/0.2.0-draft` | `jlegal-okf-exporter/0.3.0-draft`: writes and validates the relations index |
+| Canonical manifest | v5 without rights; v6 with rights | Retain; the profile literal changes `conversion` and the build-options hash |
+| Bundle | `jlegal-okf-bundle/v1` without rights; `v2` with rights | `jlegal-okf-bundle/v3` for both: changed file set, embedded source required; `rights` present exactly with a v6 canonical manifest |
+| Relations index | None | `jlegal-relations/v1`, provisional ruleset `1-dev` until the rules are fixed |
+
+`version_id` and projection IDs do not change, because no identity input
+changes. Source concepts, `index.md`, the outer manifest and their hashes do
+change. The 0.3.0-draft golden and catalog remain unchanged as historical
+evidence; the same recompilation and archive rules as above apply.
+
+### Transition to 0.5.0-draft
+
+The [development profile](jlegal-okf-profile-0.5.0-draft.md) requires
+`J-LEGAL-OKF/0.5.0-draft` for admission and conversion, `egov_xml` version
+string `"3"` and `jori-corpus/v4`. The reference converter is `JORI Engine`
+/ `0.3.0-draft` and the exporter is `jlegal-okf-exporter/0.4.0-draft`.
+Keep `jori-manifest/v5` without rights or `jori-manifest/v6` with rights,
+`jlegal-okf-bundle/v3`, `jori-projection/v1` with `full-node-v1`, and
+`jlegal-relations/v1` with provisional ruleset `1-dev`. The generic utilities
+keep adapter `"1"`, v3 rows and v3 manifests. Check each row schema against
+its adapter and each row's e-Gov status against the manifest before replay.
+
+DB-TEXT-1 now applies `JLEGAL-TEXT-PRESERVE-2` in place of the historical
+`JLEGAL-TEXT-PRESERVE-1`. `JLEGAL-ATTR-LISTS-1` records list boundaries
+on the paragraph. `JLEGAL-ATTR-FIGURES-1` records positions and opaque
+references on the appendix. Both attributes enter version identity and
+remain outside the projection. The [matrix comparison](synthetic-golden-matrix.md#profile-050-draft-dependency-changes)
+isolates the version-dependent byte changes for earlier inputs.
+
+The [new example](../examples/conformance/sources/list-style.xml) exercises
+changes invisible in text alone. A changed boundary or figure reference
+can preserve text and pass ordinary checks when all dependent records are
+rebuilt. The fixed checker compares the attributes with independent
+expectations. Reference source replay uses the converter again to reconstruct
+the canonical files from the XML and rejects a corpus mismatch.
+
 ## Implementation gaps and handoff
 
 - At design review, the normal manifest verifier checked all four counts but
@@ -337,13 +387,16 @@ historical result, not automatic fallback after new acceptance fails.
   The implemented constructed-body comparison intentionally replaces that
   policy: known payload is data. The same-version fixture tests this at the
   grammar boundary, without claiming a self-referential complete-law artifact.
-- Strict display is implemented; use-evidence decisions remain targets.
-  Generic parser limits, transactional output completion, execution-attestation
-  evidence and supported replay environments still require implementation and tests.
-- Concrete depth/element/time/memory limits and evidence serialization are
-  deferred to those implementations. They cannot be left implicit there:
-  until reviewed and implemented, record `unsupported` or `not_checked` and
-  hold use acceptance. This is a defined default, not discretionary approval.
+- Strict display is implemented. Use-evidence decisions, execution
+  attestation and support for independently verified replay environments
+  remain targets. See [the security policy](../SECURITY.md) for the limits
+  of the existing parser, staged output and opt-in isolation checks.
+- The [e-Gov limits](jlegal-okf-profile-0.5.0-draft.md#limits) bound XML
+  size, depth and elements as well as list and figure counts and encoded
+  attribute bytes. General runtime and memory bounds and evidence
+  serialization still require separate review. Until those requirements
+  are implemented, record `unsupported` or `not_checked` and hold use
+  acceptance. This is a defined default, not discretionary approval.
 - Rights-bearing and multi-source recipes are outside the present fixed
   catalog's measured coverage. Future catalogs need separately reviewed
   fixtures/oracles; adding an identifier to this document does not execute a test.

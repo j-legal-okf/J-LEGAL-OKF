@@ -17,7 +17,9 @@ from jlegal_okf.validation import collect_diagnostics
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "examples/fixtures/synthetic_egov_structure_matrix.xml"
-GOLDEN = ROOT / "examples/fixtures/synthetic_egov_structure_matrix.profile-0.3.0-draft.golden.json"
+GOLDEN = ROOT / "examples/fixtures/synthetic_egov_structure_matrix.profile-0.5.0-draft.golden.json"
+PREVIOUS = ROOT / "examples/fixtures/synthetic_egov_structure_matrix.profile-0.4.0-draft.golden.json"
+CATALOG_DIR = ROOT / "examples/conformance"
 FIXTURE_LAW_ID = "SyntheticStructureMatrix001"
 FIXED_CONVERTED_AT = "2026-08-09T00:00:00Z"
 EXPECTED_COVERAGE = {
@@ -165,11 +167,11 @@ def test_structure_matrix_matches_fixed_golden_and_replays_from_bundle(tmp_path:
     )
     assert manifest["schema"] == "jori-manifest/v5"
     assert manifest["adapter"] == "egov_xml"
-    assert manifest["adapter_version"] == "2"
+    assert manifest["adapter_version"] == "3"
     assert manifest["conversion"] == {
         "name": "JORI Engine",
-        "profile": "J-LEGAL-OKF/0.3.0-draft",
-        "version": "0.2.0-draft",
+        "profile": "J-LEGAL-OKF/0.5.0-draft",
+        "version": "0.3.0-draft",
     }
     assert manifest["acquisition"]["schema"] == "jlegal-egov-acquisition/v1"
     assert manifest["converted_at"] == FIXED_CONVERTED_AT
@@ -395,14 +397,84 @@ def test_historical_profile_golden_and_catalog_remain_immutable() -> None:
         "docs/jlegal-okf-profile-0.2.0-draft.md": "de602a7f68995771c693d58002c4266d712fb0066b0de0b753621891132454bd",
         "examples/fixtures/synthetic_egov_structure_matrix.golden.json": "f81510c43c31c1fe8d6f2ac1218a0b5c8a653823ce3330835aa7a7c6c3ecf5ba",
         "examples/conformance/cases-profile-0.2.0-draft.json": "946668853953814e3ccf73eef3d83cbe26df7691c6b43d7323bdc1c74279b08e",
+        "docs/jlegal-okf-profile-0.3.0-draft.md": "2605f1d017be3bd4505c06849c85dfbf4b38195c29fc424318e3e4f1bbe4cc45",
+        "examples/fixtures/synthetic_egov_structure_matrix.profile-0.3.0-draft.golden.json": "76e429f37e1424a524a89cc495bb2cb5aab0410b8db8fe9de2afccaced147daf",
+        "examples/conformance/cases-profile-0.3.0-draft.json": "716e54b983c69ef8fc52982fd98717cc6bc3cd3112c75d2f1dcd2872b9b85352",
+        "docs/jlegal-okf-profile-0.4.0-draft.md": "6efadf1e2b3f858be60e4a9fcb6dcda17476ed409eb120f12537d4f489381e36",
+        "examples/fixtures/synthetic_egov_structure_matrix.profile-0.4.0-draft.golden.json": "dac3c80db57cc101524caa2d7b6e55397769a6bf4b266c6989bede24ee12d925",
+        "examples/conformance/cases-profile-0.4.0-draft.json": "466ff364b827ccb3d86ea9c7bb594c884c61e9832ce972c34fae12d7d5905d0a",
+        "examples/conformance/requirements.json": "9b9b7e5bccd2061f42b27ebb0bf8c6e151a8689c9dffb3f58ced2c98a2915580",
     }
     for name, digest in protected.items():
         assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == digest
-    historical = json.loads((ROOT / "examples/conformance/cases-profile-0.2.0-draft.json").read_bytes())
-    current = json.loads((ROOT / "examples/conformance/cases.json").read_bytes())
+    catalogs = [json.loads((ROOT / "examples/conformance" / name).read_bytes()) for name in (
+        "cases-profile-0.2.0-draft.json", "cases-profile-0.3.0-draft.json", "cases-profile-0.4.0-draft.json",
+    )]
     # Only reference hashes change; authored inputs, expectations and relations
     # remain exact. Historical artifacts need their pinned historical verifier.
-    for catalog in (historical, current):
+    for catalog in catalogs:
         for case in catalog["cases"]:
             case.pop("jori_sha256", None)
-    assert historical == current
+    assert catalogs[0] == catalogs[1] == catalogs[2]
+    current = json.loads((CATALOG_DIR / "cases.json").read_bytes())
+    assert current["requirements"] == "requirements-profile-0.5.0-draft.json"
+    current["requirements"] = "requirements.json"
+    assert len(current["cases"]) == 8
+    added = current["cases"].pop(5)
+    assert added["id"] == "list-style" and added["method"] == "artifact"
+    for case in current["cases"]:
+        if case["method"] == "artifact":
+            case.pop("jori_sha256")
+    assert current == catalogs[2]  # every original case and every relation
+
+
+def test_profile_0_4_golden_preserves_profile_0_3_identity_and_canonical_bytes() -> None:
+    historical = json.loads((ROOT / "examples/fixtures/synthetic_egov_structure_matrix.profile-0.3.0-draft.golden.json").read_bytes())
+    current = json.loads(PREVIOUS.read_bytes())
+    changed_fields = {"artifact_sha256", "bundle_manifest_sha256", "bundle_file_entry_count"}
+    assert {key: value for key, value in current.items() if key not in changed_fields} == {
+        key: value for key, value in historical.items() if key not in changed_fields
+    }
+    assert set(current["artifact_sha256"]) == set(historical["artifact_sha256"])
+    for name in ("corpus.jsonl", "crosswalk.jsonl", "projection.jsonl"):
+        assert current["artifact_sha256"][name] == historical["artifact_sha256"][name]
+    assert current["artifact_sha256"]["manifest.json"] != historical["artifact_sha256"]["manifest.json"]
+    assert current["bundle_manifest_sha256"] != historical["bundle_manifest_sha256"]
+    assert current["bundle_file_entry_count"] == historical["bundle_file_entry_count"] + 1
+
+
+def test_current_golden_preserves_profile_0_4_identity_and_file_count() -> None:
+    previous = json.loads(PREVIOUS.read_bytes())
+    current = _golden()
+    for name in ("corpus.jsonl", "manifest.json"):
+        assert current["artifact_sha256"].pop(name) != previous["artifact_sha256"].pop(name)
+    assert current.pop("bundle_manifest_sha256") != previous.pop("bundle_manifest_sha256")
+    assert current == previous
+
+
+def test_all_original_artifacts_change_only_corpus_schema_and_recipe_versions(tmp_path: Path) -> None:
+    previous = json.loads((CATALOG_DIR / "cases-profile-0.4.0-draft.json").read_bytes())
+    current = json.loads((CATALOG_DIR / "cases.json").read_bytes())
+    original = [case for case in previous["cases"] if case["method"] == "artifact"]
+    assert len(original) == 5
+    for case in original:
+        output = tmp_path / case["id"]
+        compile_corpus(CATALOG_DIR / case["source"], adapter="egov_xml", corpus_id=case["corpus_id"],
+                       mapping={"law_id": case["official_law_id"]}, out_dir=output, converted_at=case["converted_at"])
+        new = next(c for c in current["cases"] if c["id"] == case["id"])
+        files = {"canonical/" + p.name: p.read_bytes() for p in output.iterdir()}
+        assert {name: hashlib.sha256(raw).hexdigest() for name, raw in files.items()} == new["jori_sha256"]
+        # Reconstruct the old bytes in memory, never as an accepted input. A
+        # single changed ID, text, attribute, projection or record order fails.
+        rows = [json.loads(line) for line in files["canonical/corpus.jsonl"].splitlines()]
+        assert {row["schema"] for row in rows} == {"jori-corpus/v4"}
+        old_corpus = b"".join(canonical_json(dict(row, schema="jori-corpus/v3")) + b"\n" for row in rows)
+        files["canonical/corpus.jsonl"] = old_corpus
+        manifest = json.loads(files["canonical/manifest.json"])
+        manifest.update(adapter_version="2", corpus_sha256=hashlib.sha256(old_corpus).hexdigest(),
+                        conversion={"name": "JORI Engine", "version": "0.2.0-draft", "profile": "J-LEGAL-OKF/0.4.0-draft"})
+        options = {k: manifest[k] for k in ("adapter", "adapter_version", "canonicalization", "hierarchy_status",
+                                            "inputs", "required_input_roles", "build_recipe", "acquisition", "conversion")}
+        manifest["build_options_sha256"] = hashlib.sha256(canonical_json(options)).hexdigest()
+        files["canonical/manifest.json"] = canonical_json(manifest) + b"\n"
+        assert {name: hashlib.sha256(raw).hexdigest() for name, raw in files.items()} == case["jori_sha256"]

@@ -7,22 +7,24 @@ only, so compilation, validation, export, and tests remain offline.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 import hashlib
 from pathlib import Path
 import re
-from typing import Any, Callable, Iterable
+from typing import Any, Iterable
 from urllib.parse import quote
 
 from defusedxml import ElementTree as ET
 from defusedxml.common import DefusedXmlException
 
 from .adapters import Adaptation, BuildInput
+from .egov_structure import collect_structure
 from .errors import AdapterError, JLegalError
 from .input_limits import parse_xml, read_xml_bytes, validate_options
 from .model import LegalNode, NodeKind, SourceRef, Temporal, canonical_json, content_addressed_uri, semantic_locator
-from .pipeline import _atomic_bytes
+from .pipeline import JLEGAL_PROFILE, _atomic_bytes
 
 
 EGOV_API_V2 = "https://laws.e-gov.go.jp/api/2"
@@ -30,7 +32,7 @@ EGOV_SOURCE_AUTHORITY = "e-Gov 法令API Version 2"
 EGOV_XML_FULL_TEXT_FORMAT = "e-Gov Law API v2 XML full-text response"
 EGOV_ACQUISITION_SCHEMA = "jlegal-egov-acquisition/v1"
 EGOV_ADMISSION_SCHEMA = "jlegal-egov-admission/v1"
-EGOV_ADMISSION_PROFILE = "J-LEGAL-OKF/0.3.0-draft"
+EGOV_ADMISSION_PROFILE = JLEGAL_PROFILE
 MAX_EGOV_XML_BYTES = 64 * 1024 * 1024
 
 _KANJI_DIGITS = {"〇": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
@@ -61,6 +63,9 @@ class EgovAdmission:
     official_law_id: str
     input_kind: str
     source_sha256: str
+    structure_attributes: dict[ET.Element, tuple[str, str]] = field(
+        default_factory=dict, compare=False, repr=False,
+    )
 
     def report(self, *, accepted: bool, receipt_verified: bool, diagnostics: tuple[str, ...] = ()) -> dict[str, Any]:
         return {
@@ -127,7 +132,7 @@ def _is_xml_formatting(value: str) -> bool:
     return value != "" and value.strip(_XML_WHITESPACE) == ""
 
 
-def _walk_text(element: ET.Element, render_child: Callable[[ET.Element], str]) -> str:
+def _walk_text(element: ET.Element) -> Iterable[str]:
     """Shared content-model-aware walk behind ``_render_text`` and ``_character_data``.
 
     When ``element``'s local tag is in ``_STRUCTURAL_TAGS`` (an element-only
@@ -146,20 +151,18 @@ def _walk_text(element: ET.Element, render_child: Callable[[ET.Element], str]) -
     """
     tag = _local(element.tag)
     drop_formatting = tag in _STRUCTURAL_TAGS and len(element) > 0
-    pieces: list[str] = []
     own_text = element.text or ""
     if not (drop_formatting and _is_xml_formatting(own_text)):
-        pieces.append(own_text)
+        yield own_text
     for child in element:
-        pieces.append(render_child(child))
+        yield from _walk_text(child)
         tail = child.tail or ""
         if not (drop_formatting and _is_xml_formatting(tail)):
-            pieces.append(tail)
-    return "".join(pieces)
+            yield tail
 
 
 def _render_text(element: ET.Element) -> str:
-    """Render character-level preserved source text: rule ``JLEGAL-TEXT-PRESERVE-1``.
+    """Render character-level preserved source text: rule ``JLEGAL-TEXT-PRESERVE-2``.
 
     Every descendant contributes character data in source order, including
     Ruby/Rt, Sup/Sub, Line and accepted unknown leaves such as Style. Markup
@@ -180,7 +183,12 @@ def _character_data(element: ET.Element) -> str:
     (see ``_walk_text``). ``LegalNode.text`` enters through ``_render_text``;
     only ``_plain_text`` adds boundary trimming for comparison fields.
     """
-    return _walk_text(element, _character_data)
+    return "".join(_walk_text(element))
+
+
+def _character_length(element: ET.Element) -> int:
+    """Count the same data as the renderer without making a copy of the text."""
+    return sum(map(len, _walk_text(element)))
 
 
 def _number_part(value: str) -> int:
@@ -360,13 +368,12 @@ for _subitem in range(1, 11):
     _NODE_TAGS[f"Subitem{_subitem}"] = NodeKind.SUBITEM
 
 # Structural (element-only content model) tags for _walk_text's content-model
-# awareness (rule JLEGAL-TEXT-PRESERVE-1). Every canonical node tag is
+# awareness (rule JLEGAL-TEXT-PRESERVE-2). Every canonical node tag is
 # structural, plus the transparent containers and sentence/list-wrapper
 # elements listed below that may themselves group child elements. The
-# unnumbered SubitemSentence and List/Sublist{n}/Sublist{n}Sentence wrapper
-# tags are included alongside their numbered Subitem{n}Sentence counterparts
-# so that identical content produces identical text regardless of which
-# recognised spelling of the same element-only wrapper shape the source uses.
+# unnumbered SubitemSentence and numbered Subitem{n}Sentence wrappers are
+# both structural. Admission checks lists separately: ListSentence is an
+# element-only container, and SentenceList is not an alternative spelling.
 # Deliberately does NOT include text-bearing leaf tags -- Sentence, LawTitle,
 # LawNum, EnactStatement, every *Title/*Caption/*Label, ParagraphNum, and
 # other *Num tags -- whose own content must always be emitted verbatim.
@@ -382,7 +389,7 @@ _STRUCTURAL_TAGS = (set(_NODE_TAGS) | {"Law"} | {
     "ParagraphSentence", "ItemSentence", "AmendProvisionSentence",
     "TableStruct", "FigStruct", "StyleStruct", "NoteStruct",
     "SentenceList", "Column", "Remarks",
-    "SubitemSentence", "List",
+    "SubitemSentence", "List", "ListSentence",
 } | {f"Subitem{n}Sentence" for n in range(1, 11)}
   | {f"Sublist{n}" for n in range(1, 11)}
   | {f"Sublist{n}Sentence" for n in range(1, 11)}
@@ -414,20 +421,13 @@ for _subitem in range(1, 11):
 for _sublist in range(1, 11):
     _CONTENT_TAGS.update({f"Sublist{_sublist}", f"Sublist{_sublist}Sentence"})
 _KNOWN_TAGS = set(_NODE_TAGS) | _INLINE_TAGS | _CONTENT_TAGS | {"Law"}
+# A NewProvision introduces a second legal hierarchy. Flattening it would
+# lose source structure, so even an empty wrapper remains outside this profile.
 _FAIL_CLOSED_TAGS = {"NewProvision"}
 
 
-def _ensure_supported_tree(element: ET.Element) -> None:
-    tag = _local(element.tag)
-    # A NewProvision contains a second legal hierarchy.  Until it has a
-    # dedicated source/parent/identity contract, accepting it would flatten a
-    # material amendment into text. Reject all forms, including empty wrappers.
-    if tag in _FAIL_CLOSED_TAGS:
-        raise AdapterError(f"EGOV_XML_UNSUPPORTED_STRUCTURE:{tag}")
-    if tag not in _KNOWN_TAGS and len(element):
-        raise AdapterError(f"EGOV_XML_UNSUPPORTED_STRUCTURE:{tag}")
-    for child in element:
-        _ensure_supported_tree(child)
+def _ensure_supported_tree(element: ET.Element) -> dict[ET.Element, tuple[str, str]]:
+    return collect_structure(element, _KNOWN_TAGS, _FAIL_CLOSED_TAGS, _character_length)
 
 
 def _read_admissible_xml(path: Path) -> bytes:
@@ -479,8 +479,11 @@ def admit_egov_xml(path: str | Path, *, law_id: str | None = None) -> EgovAdmiss
     ``jlegal validate-source`` and ``egov_xml_adapter``.  It does not infer an
     identifier from a file name, title, or local filesystem metadata.
     """
-    source_path = Path(path)
-    raw = _read_admissible_xml(source_path)
+    return admit_egov_xml_bytes(_read_admissible_xml(Path(path)), law_id=law_id)
+
+
+def admit_egov_xml_bytes(raw: bytes, *, law_id: str | None = None) -> EgovAdmission:
+    """Apply the same safe e-Gov admission to an already-read XML snapshot."""
     try:
         document = _safe_fromstring(raw)
     except DefusedXmlException as exc:
@@ -496,7 +499,7 @@ def admit_egov_xml(path: str | Path, *, law_id: str | None = None) -> EgovAdmiss
     law_bodies = _direct_children(law, "LawBody")
     if len(law_bodies) != 1:
         raise AdapterError("EGOV_XML_LAW_BODY_MISSING")
-    _ensure_supported_tree(law)
+    structure_attributes = _ensure_supported_tree(law)
     # The adapter always creates the Law root plus at least one recognised
     # structural node.  Check the latter up front so the admission command
     # reports an input problem rather than creating no canonical body.
@@ -509,6 +512,7 @@ def admit_egov_xml(path: str | Path, *, law_id: str | None = None) -> EgovAdmiss
         official_law_id=official_law_id,
         input_kind="egov_api_v2_envelope" if root_tag == "law_data_response" else "egov_law_xml",
         source_sha256=hashlib.sha256(raw).hexdigest(),
+        structure_attributes=structure_attributes,
     )
 
 
@@ -542,6 +546,67 @@ def is_egov_xml(path: Path) -> bool:
     except AdapterError:
         return False
     return _local(root.tag) in {"Law", "law_data_response"}
+
+
+def _walk_structure(
+    law_body: ET.Element, law_id: str,
+) -> Iterable[tuple[ET.Element, ET.Element | None, NodeKind, str, str, int | None, tuple[int, ...], str]]:
+    """Yield canonical structural elements and their identities in source order."""
+    root_locator = semantic_locator("unused", None, NodeKind.LAW, "root")
+
+    def remove_non_elements(element: ET.Element) -> None:
+        previous: ET.Element | None = None
+        for child in list(element):
+            if isinstance(child.tag, str):
+                remove_non_elements(child)
+                previous = child
+                continue
+            if child.tail:
+                if previous is None:
+                    element.text = (element.text or "") + child.tail
+                else:
+                    previous.tail = (previous.tail or "") + child.tail
+            element.remove(child)
+
+    def visit_children(
+        container: ET.Element, parent: ET.Element | None, parent_locator: str, path_key: str,
+    ) -> Iterable[tuple[ET.Element, ET.Element | None, NodeKind, str, str, int | None, tuple[int, ...], str]]:
+        counts: dict[str, int] = {}
+        for child in container:
+            if not isinstance(child.tag, str):
+                continue
+            tag = _local(child.tag)
+            counts[tag] = counts.get(tag, 0) + 1
+            child_path = f"{path_key}/{tag}[{counts[tag]}]"
+            kind = _NODE_TAGS.get(tag)
+            if kind is None:
+                # Known content elements are transparent containers.  Unknown
+                # leaves are already retained by _render_text; unknown branches
+                # are rejected by admission before adapting the source.
+                yield from visit_children(child, parent, parent_locator, child_path)
+                continue
+            number_element = child
+            if any(not isinstance(descendant.tag, str) for descendant in child.iter()):
+                # Retained comments/PIs are not character data.  Use the same
+                # text view as admission's parser without changing the source
+                # elements yielded to callers or any surrounding tail text.
+                number_element = deepcopy(child)
+                remove_non_elements(number_element)
+            ordinal, branch = _node_number(number_element, tag)
+            locator = semantic_locator(
+                law_id,
+                parent_locator,
+                kind,
+                child_path,
+                ordinal=ordinal,
+                branch=branch,
+                source_key=child_path,
+                source_tag=tag if kind is NodeKind.APPENDIX else None,
+            )
+            yield child, parent, kind, tag, child_path, ordinal, branch, locator
+            yield from visit_children(child, child, locator, child_path)
+
+    yield from visit_children(law_body, None, root_locator, "LawBody[1]")
 
 
 def egov_xml_adapter(path: Path, mapping: dict[str, Any] | None = None) -> Adaptation:
@@ -580,60 +645,38 @@ def egov_xml_adapter(path: Path, mapping: dict[str, Any] | None = None) -> Adapt
         attributes=_attributes(law),
     )
     nodes: list[LegalNode] = [root]
-
-    def visit_children(container: ET.Element, parent: LegalNode, path_key: str) -> None:
-        counts: dict[str, int] = {}
-        for child in container:
-            tag = _local(child.tag)
-            counts[tag] = counts.get(tag, 0) + 1
-            child_path = f"{path_key}/{tag}[{counts[tag]}]"
-            kind = _NODE_TAGS.get(tag)
-            if kind is None:
-                # Known content elements are transparent containers.  Unknown
-                # leaves are already retained by _render_text; unknown branches
-                # were rejected by _ensure_supported_tree above.
-                visit_children(child, parent, child_path)
-                continue
-            ordinal, branch = _node_number(child, tag)
-            text = _render_text(child)
-            locator = semantic_locator(
-                root.law_id,
-                parent.locator,
-                kind,
-                child_path,
-                ordinal=ordinal,
-                branch=branch,
-                source_key=child_path,
-                source_tag=tag if kind is NodeKind.APPENDIX else None,
-            )
-            node = LegalNode(
-                jurisdiction=root.jurisdiction,
-                authority=root.authority,
-                law_number_key=None,
-                source_law_key=source_law_key,
-                locator=locator,
-                kind=kind,
-                depth=parent.depth + 1,
-                text=text,
-                temporal=temporal,
-                source=source,
-                parent_id=parent.node_id,
-                ordinal=ordinal,
-                branch=branch,
-                label=_plain_text(_direct_named(child, f"{tag}Title")) or None,
-                heading=_heading(child, tag),
-                attributes=_attributes(child),
-            )
-            nodes.append(node)
-            visit_children(child, node, child_path)
-
-    visit_children(law_body, root, "LawBody[1]")
+    element_nodes: dict[ET.Element, LegalNode] = {}
+    for child, parent_element, kind, tag, child_path, ordinal, branch, locator in _walk_structure(law_body, root.law_id):
+        parent = root if parent_element is None else element_nodes[parent_element]
+        attributes = _attributes(child)
+        if child in admitted.structure_attributes:
+            attributes += (admitted.structure_attributes[child],)
+        node = LegalNode(
+            jurisdiction=root.jurisdiction,
+            authority=root.authority,
+            law_number_key=None,
+            source_law_key=source_law_key,
+            locator=locator,
+            kind=kind,
+            depth=parent.depth + 1,
+            text=_render_text(child),
+            temporal=temporal,
+            source=source,
+            parent_id=parent.node_id,
+            ordinal=ordinal,
+            branch=branch,
+            label=_plain_text(_direct_named(child, f"{tag}Title")) or None,
+            heading=_heading(child, tag),
+            attributes=attributes,
+        )
+        nodes.append(node)
+        element_nodes[child] = node
     if len(nodes) == 1:
         raise AdapterError("EGOV_XML_STRUCTURE_EMPTY")
     metadata = _base_source_metadata(law, source_law_key)
     metadata["sha256"] = source.sha256
     return Adaptation(
-        tuple(nodes), adapter="egov_xml", version="2", inputs=(BuildInput.from_source("source", source),),
+        tuple(nodes), adapter="egov_xml", version="3", inputs=(BuildInput.from_source("source", source),),
         source_metadata=metadata,
     )
 

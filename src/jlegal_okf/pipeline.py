@@ -15,6 +15,7 @@ from typing import Any, Iterable, Sequence
 from urllib.parse import parse_qsl, quote, urlparse
 
 from .adapters import Adaptation, BuildInput, default_registry
+from .egov_structure import StructureBudget
 from .errors import JLegalError, ValidationError
 from . import input_limits
 from .input_limits import read_bounded_bytes, validate_options
@@ -28,7 +29,7 @@ _MANIFEST_SCHEMA = "jori-manifest/v5"
 _MANIFEST_SCHEMA_RIGHTS = "jori-manifest/v6"
 _LEGACY_MANIFEST_SCHEMA = "jori-manifest/v3"
 _MANIFEST_ADAPTERS = frozenset({"json", "xml", "html", "egov_xml"})
-_MANIFEST_ADAPTER_VERSIONS = {"json": "1", "xml": "1", "html": "1", "egov_xml": "2"}
+_MANIFEST_ADAPTER_VERSIONS = {"json": "1", "xml": "1", "html": "1", "egov_xml": "3"}
 _MANIFEST_DIGESTS = ("corpus_sha256", "crosswalk_sha256", "projection_sha256", "build_options_sha256")
 _REQUIRED_INPUT_ROLES = {
     "json": frozenset({"source"}),
@@ -38,8 +39,8 @@ _REQUIRED_INPUT_ROLES = {
 }
 _OPTIONAL_INPUT_ROLES = {"egov_xml": frozenset({"mapping"})}
 _INLINE_MAPPING_URI = "inline:canonical-json-v1"
-JLEGAL_PROFILE = "J-LEGAL-OKF/0.3.0-draft"
-JLEGAL_CONVERTER = {"name": "JORI Engine", "version": "0.2.0-draft", "profile": JLEGAL_PROFILE}
+JLEGAL_PROFILE = "J-LEGAL-OKF/0.5.0-draft"
+JLEGAL_CONVERTER = {"name": "JORI Engine", "version": "0.3.0-draft", "profile": JLEGAL_PROFILE}
 _ACQUISITION_KEYS = {"schema", "source_authority", "source_url", "retrieved_at", "source_format", "official_law_id", "law_number", "requested_law_id", "as_of", "sha256", "rights"}
 _RIGHTS_KEYS = {"source_license", "bundle_license", "redistribution_allowed", "commercial_use_allowed"}
 
@@ -250,11 +251,20 @@ def _canonical_artifact_paths(
     return corpus_file, Path(crosswalk_path), Path(projection_path)
 
 
+def _jsonl_lines(path: str | Path) -> Iterable[str]:
+    # Unicode NEL, LS and PS inside JSON strings are data. Only LF delimits
+    # records. Exact bytes, including the final LF, are checked on re-encoding.
+    with Path(path).open("r", encoding="utf-8", newline="\n") as stream:
+        for line in stream:
+            yield line.removesuffix("\n")
+
+
 def read_jsonl(path: str | Path) -> list[LegalNode]:
     items: list[LegalNode] = []
-    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+    budgets: dict[str, StructureBudget] = {}
+    for number, line in enumerate(_jsonl_lines(path), 1):
         if line:
-            try: items.append(LegalNode.from_dict(json.loads(line)))
+            try: items.append(LegalNode.from_dict(json.loads(line), _structure_budgets=budgets))
             except Exception as exc: raise ValidationError(f"JSONL_LINE_{number}: {exc}") from exc
     return items
 
@@ -262,7 +272,7 @@ def read_jsonl(path: str | Path) -> list[LegalNode]:
 def read_crosswalk(path: str | Path | None) -> list[LegacyCrosswalk]:
     if path is None or not Path(path).exists(): return []
     result=[]
-    for number,line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(),1):
+    for number,line in enumerate(_jsonl_lines(path),1):
         if not line: raise ValidationError("CROSSWALK_BLANK_LINE")
         try: result.append(LegacyCrosswalk.from_dict(json.loads(line)))
         except Exception as exc: raise ValidationError(f"CROSSWALK_LINE_{number}: {exc}") from exc
@@ -271,7 +281,7 @@ def read_crosswalk(path: str | Path | None) -> list[LegacyCrosswalk]:
 
 def read_projection(path: str | Path) -> list[RetrievalDocument]:
     result=[]
-    for number,line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(),1):
+    for number,line in enumerate(_jsonl_lines(path),1):
         if not line: raise ValidationError("PROJECTION_BLANK_LINE")
         try: result.append(RetrievalDocument.from_dict(json.loads(line)))
         except Exception as exc: raise ValidationError(f"PROJECTION_LINE_{number}: {exc}") from exc
@@ -405,6 +415,8 @@ def verify_manifest(corpus_path: str | Path, manifest_path: str | Path, crosswal
     except json.JSONDecodeError as exc: raise ValidationError("MANIFEST_JSON") from exc
     expected = {"schema", "corpus_id", "node_count", "law_count", "crosswalk_count","projection_count","hierarchy_status", "canonicalization", "adapter", "adapter_version", "inputs", "required_input_roles", "build_recipe", "corpus_sha256", "crosswalk_sha256","projection_sha256", "build_options_sha256"}
     schema = manifest.get("schema") if type(manifest) is dict else None
+    if not isinstance(schema, str):
+        raise ValidationError("MANIFEST_KEYS")
     if schema in {_MANIFEST_SCHEMA, _MANIFEST_SCHEMA_RIGHTS}:
         expected |= {"acquisition", "conversion", "converted_at"}
     # The key set is exact per schema, so a v5 manifest cannot smuggle in a
@@ -430,6 +442,7 @@ def verify_manifest(corpus_path: str | Path, manifest_path: str | Path, crosswal
     if hashlib.sha256(projection_value).hexdigest() != manifest["projection_sha256"]: raise JLegalError("MANIFEST_PROJECTION_TAMPERED")
     artifacts = verify_canonical_artifacts(corpus_file, crosswalk_file, projection_file)
     nodes, crosswalk, projection = artifacts.nodes, artifacts.crosswalk, artifacts.projection
+    _check_node_adapters(manifest["adapter"], nodes)
     if len(nodes) != manifest["node_count"] or len({n.law_id for n in nodes}) != manifest["law_count"] or len(crosswalk) != manifest["crosswalk_count"] or len(projection)!=manifest["projection_count"]: raise JLegalError("MANIFEST_COUNT_TAMPERED")
     previous: tuple[str,str] | None = None
     seen_uri_sha: dict[str,str] = {}
@@ -483,9 +496,21 @@ def verify_manifest(corpus_path: str | Path, manifest_path: str | Path, crosswal
         source_path = Path(source)
         if not source_path.exists(): raise JLegalError("MANIFEST_INPUT_UNAVAILABLE")
         source_item = next(item for item in manifest["inputs"] if item["role"] == "source")
-        if hashlib.sha256(source_path.read_bytes()).hexdigest() != source_item["sha256"]: raise JLegalError("MANIFEST_REPLAY_SOURCE_MISMATCH")
+        if manifest["adapter"] == "egov_xml":
+            from .egov import _read_admissible_xml
+            source_digest = hashlib.sha256(_read_admissible_xml(source_path)).hexdigest()
+        else:
+            source_digest = hashlib.sha256(source_path.read_bytes()).hexdigest()
+        if source_digest != source_item["sha256"]: raise JLegalError("MANIFEST_REPLAY_SOURCE_MISMATCH")
         _rebuild_from_manifest(manifest,corpus,value,projection_value,source_path)
     return manifest
+
+
+def _check_node_adapters(adapter: str, nodes: Sequence[LegalNode]) -> None:
+    # Generic and custom adapters retain their own provenance conventions.
+    # Neither direction may cross the e-Gov wire-schema boundary.
+    if any((node.source.adapter == "egov_xml") != (adapter == "egov_xml") for node in nodes):
+        raise ValidationError("MANIFEST_NODE_ADAPTER")
 
 
 def _validate_adaptation(adaptation: Adaptation) -> None:
@@ -500,6 +525,7 @@ def _validate_adaptation(adaptation: Adaptation) -> None:
         raise ValidationError("ADAPTATION_INVALID")
     if adaptation.source_metadata is not None and type(adaptation.source_metadata) is not dict:
         raise ValidationError("ADAPTATION_INVALID")
+    _check_node_adapters(adaptation.adapter, adaptation.nodes)
 
 
 def _verify_staged_compilation(stage: Path, expected_bytes: dict[str, bytes], adapter: str) -> None:

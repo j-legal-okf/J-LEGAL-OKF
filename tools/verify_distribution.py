@@ -161,7 +161,7 @@ def _expected_source_files(repo_root: Path) -> tuple[set[str], set[str], list[st
     examples = {
         path
         for path in tracked
-        if path.startswith("examples/") and path.endswith((".xml", ".json"))
+        if path.startswith("examples/") and path.endswith((".xml", ".json", ".py", ".md"))
     }
     tests = {
         path

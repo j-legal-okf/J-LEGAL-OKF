@@ -17,6 +17,7 @@ from jlegal_okf import _isolated_worker as worker
 from jlegal_okf import isolated, legal_okf, pipeline, publication, resources
 from jlegal_okf.adapters import default_registry
 from jlegal_okf.errors import JLegalError
+from jlegal_okf.relations_index import RULESET, RULESET_PROVISIONAL
 from jlegal_okf.resources import ResourceLimits
 
 
@@ -74,7 +75,10 @@ def _compile(destination, **kwargs):
 def _success(operation="compile"):
     data = {"nodes": 2}
     if operation == "export":
-        data.update(corpus_sha256="a" * 64, profile=legal_okf.PROFILE)
+        data.update(corpus_sha256="a" * 64, profile=legal_okf.PROFILE,
+                    relations={"ruleset": RULESET, "ruleset_provisional": RULESET_PROVISIONAL,
+                               "definitions": 1, "resolved": 2,
+                               "external": 3, "unresolved": 4})
     return {"schema": "jlegal-isolated-result/v1", "operation": operation, "status": "ok", "data": data}
 
 
@@ -180,7 +184,7 @@ def test_real_export_matches_ordinary_bytes(tmp_path, monkeypatch):
                                      source=SOURCE, limits=_limits())
     assert _bytes(destination) == _bytes(tmp_path / "ordinary")
     assert set(result) == set(ordinary)
-    for key in ("nodes", "corpus_sha256", "profile"):
+    for key in ("nodes", "corpus_sha256", "profile", "relations"):
         assert result[key] == ordinary[key]
     assert result["bundle"] == str(destination)
     _no_root(destination, absent=False)
@@ -530,6 +534,71 @@ def test_invalid_results_never_publish(tmp_path, monkeypatch, kind):
     assert publications == [] and len(roots) == 1 and not roots[0].exists()
     assert outside.read_bytes() == raw
     _no_root(destination)
+
+
+@pytest.mark.parametrize("field", ["definitions", "resolved", "external", "unresolved"])
+@pytest.mark.parametrize("value", [True, False, -1, 2**63, 1.0, "1", None, [], {}])
+def test_invalid_relation_counts_never_publish(tmp_path, monkeypatch, field, value):
+    document = _success("export")
+    document["data"]["relations"][field] = value
+    publications = []
+    monkeypatch.setattr(resources, "run_limited_python",
+                        lambda module, root, limits: _fake_product(root, document))
+    monkeypatch.setattr(isolated, "publish_directory_noreplace", lambda *args: publications.append(args))
+    destination = tmp_path / "out"
+    _error(tmp_path, "ISOLATED_PROTOCOL_INVALID",
+           lambda: isolated.export_isolated("corpus", "manifest", destination))
+    assert publications == []
+    _no_root(destination)
+
+
+@pytest.mark.parametrize("kind", [
+    "missing-relations", "extra-data", "null", "array", "missing-ruleset", "wrong-ruleset",
+    "missing-ruleset_provisional", "non-bool-provisional", "wrong-provisional",
+    "missing-definitions", "missing-resolved", "missing-external", "missing-unresolved", "extra-key",
+])
+def test_invalid_relations_shape_never_publishes(tmp_path, monkeypatch, kind):
+    document = _success("export")
+    relations = document["data"]["relations"]
+    if kind == "missing-relations":
+        del document["data"]["relations"]
+    elif kind == "extra-data":
+        document["data"]["extra"] = 0
+    elif kind in {"null", "array"}:
+        document["data"]["relations"] = None if kind == "null" else []
+    elif kind.startswith("missing-"):
+        del relations[kind.removeprefix("missing-")]
+    elif kind == "wrong-ruleset":
+        relations["ruleset"] = "unknown"
+    elif kind == "non-bool-provisional":
+        relations["ruleset_provisional"] = int(RULESET_PROVISIONAL)
+    elif kind == "wrong-provisional":
+        relations["ruleset_provisional"] = not RULESET_PROVISIONAL
+    else:
+        relations["extra"] = 0
+    publications = []
+    monkeypatch.setattr(resources, "run_limited_python",
+                        lambda module, root, limits: _fake_product(root, document))
+    monkeypatch.setattr(isolated, "publish_directory_noreplace", lambda *args: publications.append(args))
+    destination = tmp_path / "out"
+    _error(tmp_path, "ISOLATED_PROTOCOL_INVALID",
+           lambda: isolated.export_isolated("corpus", "manifest", destination))
+    assert publications == []
+    _no_root(destination)
+
+
+@pytest.mark.parametrize("count", [0, 2**63 - 1])
+def test_relation_count_bounds_are_preserved(tmp_path, monkeypatch, count):
+    document = _success("export")
+    document["data"]["relations"].update({key: count for key in
+                                         ("definitions", "resolved", "external", "unresolved")})
+    monkeypatch.setattr(resources, "run_limited_python",
+                        lambda module, root, limits: _fake_product(root, document))
+    destination = tmp_path / "out"
+    result = isolated.export_isolated("corpus", "manifest", destination)
+    assert result == {"bundle": str(destination), **document["data"]}
+    assert (destination / "payload").read_bytes() == b"synthetic product"
+    _no_root(destination, absent=False)
 
 
 @pytest.mark.parametrize("code", ["ISOLATED_INPUT_REFUSED", "ISOLATED_MEMORY_LIMIT", "ISOLATED_WORKER_FAILED"])
@@ -920,6 +989,9 @@ def worker_converters(monkeypatch):
         calls.append(("export", arguments))
         return {"nodes": 2, "corpus_sha256": "a" * 64,
                 "profile": legal_okf.PROFILE,
+                "relations": {"ruleset": RULESET, "ruleset_provisional": RULESET_PROVISIONAL,
+                              "definitions": 1, "resolved": 2,
+                              "external": 3, "unresolved": 4},
                 "out_dir": str(arguments["out_dir"]),
                 "okf": str(arguments["out_dir"] / "okf.jsonl"),
                 "manifest": str(arguments["out_dir"] / "manifest.json")}

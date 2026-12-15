@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-The supported target is the current `main` branch, at profile version
-`0.3.0-draft`. Whether any tag or release exists is recorded in
+The supported target is the current `main` branch. Development profiles in
+other checkouts do not change that scope. Tag and release history is recorded in
 [`CHANGELOG.md`](CHANGELOG.md); a tagged release does not, by itself,
 narrow this scope away from `main`.
 
@@ -61,6 +61,14 @@ before constructing each next element. Exact limits are accepted; excess
 depth/elements fail with `INPUT_XML_DEPTH_LIMIT` / `INPUT_XML_ELEMENT_LIMIT`.
 These are implementation resource boundaries, not official XML conformance
 judgments. No CLI option disables them.
+
+In this development checkout, e-Gov list and figure handling also has
+[per-law limits](docs/jlegal-okf-profile-0.5.0-draft.md#limits). Reserved
+JSON strings are size-checked before inner decoding. Outer record and
+whole-artifact allocations remain outside that guarantee. Figure references
+are untrusted values and must never trigger file or network access. Use
+`validate-okf --verify-source` to check recorded boundaries and references
+against the embedded XML.
 
 `jlegal fetch` already streams the HTTP response and rejects accumulated
 decoded bytes over 64 MiB with `EGOV_FETCH_TOO_LARGE`, before XML parsing or

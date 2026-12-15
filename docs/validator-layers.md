@@ -143,15 +143,27 @@ current `DIAGNOSTIC_LAYERS` table. Pending targets are not implemented CLI promi
 
 These are reader/manifest/bundle/checker diagnostics, not new entries in
 `DIAGNOSTIC_LAYERS`. The supported tuple is in the
-[0.3.0-draft profile](jlegal-okf-profile-0.3.0-draft.md#supported-version-tuple).
+[0.5.0-draft profile](jlegal-okf-profile-0.5.0-draft.md#supported-version-tuple).
 
 | Gate | Diagnostics and meaning |
 | --- | --- |
-| Ordinary corpus reader | `CORPUS_SCHEMA_UNSUPPORTED`: schema other than `jori-corpus/v3`, before source replay. |
-| Reference manifest | `MANIFEST_OPTIONS`: unsupported adapter/version pair; `MANIFEST_ACQUISITION`: unsupported reference converter/profile or e-Gov declared under generic manifest v3; `MANIFEST_KEYS`: missing required v5/v6 key; `MANIFEST_TYPES`: malformed option types. Each fails before replay. |
+| e-Gov extension admission | `EGOV_XML_UNSUPPORTED_STRUCTURE:<tag>` identifies a refused structure. The [limit diagnostics](jlegal-okf-profile-0.5.0-draft.md#limits) distinguish counts, reference bytes and encoded attribute bytes. |
+| Ordinary corpus reader | `CORPUS_SCHEMA_UNSUPPORTED` rejects a mismatch between `source.adapter` and row schema before replay. `egov_xml` requires `jori-corpus/v4`. Other adapters retain `jori-corpus/v3`. |
+| Reserved attributes | `NODE_ATTRIBUTES:@lists-v1` or `NODE_ATTRIBUTES:@figures-v1` identifies a malformed reserved value. The reader reports the cause under `JSONL_LINE_<n>`, including the specific limit diagnostic on overflow. |
+| Manifest and row agreement | `MANIFEST_NODE_ADAPTER` rejects a manifest and row that disagree on whether the adapter is `egov_xml`. |
+| Reference manifest | `MANIFEST_OPTIONS`: unsupported adapter/version pair; `MANIFEST_ACQUISITION`: unsupported reference converter/profile or e-Gov declared under generic manifest v3; `MANIFEST_KEYS`: malformed schema or missing required v5/v6 key; `MANIFEST_TYPES`: malformed option types. Each fails before replay. |
 | Reference bundle | `JLEGAL_OKF_MANIFEST_SHAPE`: unsupported outer profile; `JLEGAL_OKF_SOURCE_CONTENT`: complete stored body differs from DB-DISPLAY-1. |
+| Reference bundle source and relations index | `JLEGAL_OKF_RELATIONS_SOURCE_REQUIRED` / `JLEGAL_OKF_RELATIONS_SOURCE_UNSUPPORTED`: no embedded source, or only the hash ledger; `JLEGAL_OKF_SOURCE_TOO_LARGE` / `JLEGAL_OKF_SOURCE_ADMISSION`: embedded XML over the limit or refused by admission; `JLEGAL_OKF_RELATIONS_SHAPE`: index outside the contract; `JLEGAL_OKF_RELATIONS_BINDING`: source and nodes cannot be bound; `JLEGAL_OKF_RELATIONS_TAMPERED`: index differs from the rebuild. |
 | Independent checker metadata | `NODE_SCHEMA`, `ADAPTER_METADATA`, `CONVERTER_METADATA`, `CONCEPT_PROVENANCE`, `BUNDLE_SCHEMA`: canonical schema, e-Gov adapter version, profile-bearing converter, source-concept provenance and outer-profile boundaries respectively. A malformed adapter type can also produce `MANIFEST_TYPES`. |
+| Independent checker relations index | `RELATIONS_MISSING`, `RELATIONS_BYTES`, `RELATIONS_VERSION`, `RELATIONS_SHAPE`, `RELATIONS_SOURCE_DIGEST`, `RELATIONS_CORPUS_DIGEST`, `RELATIONS_BINDING`: presence, canonical bytes, version, form, digests and node binding, without rebuilding the index. |
 | Independent checker fidelity | `NODE_TEXT` and `NODE_ATTRIBUTES`: fixed source expectations; `CONCEPT_TEXT`: content-hash mismatch; `SOURCE_DISPLAY_CONTRACT`: complete body mismatch, separately from its declared content hash. |
+
+A plausible but false boundary, changed figure reference or missing attribute
+can pass internal consistency checks after all dependent fields are rebuilt.
+Source replay reports `MANIFEST_REBUILD_CORPUS` for a corpus mismatch,
+wrapped as `JLEGAL_OKF_CANONICAL` during bundle verification. For the
+[fixed example](../examples/conformance/expected/list-style.json) the
+independent checker reports `NODE_ATTRIBUTES` against the reviewed values.
 
 Exact-body comparison retains marker-looking payload, CR and CRLF. It rejects
 markerless fallback, changed titles, added prose and a second blank separator

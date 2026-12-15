@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Entirely invented fixture for the external citations example. -->
+<Law LawType="Act">
+  <LawNum>架空法令甲号</LawNum>
+  <LawBody>
+    <LawTitle>甲法</LawTitle>
+    <MainProvision>
+      <Article Num="3">
+        <ArticleTitle>第三条</ArticleTitle>
+        <Paragraph Num="1">
+          <ParagraphNum>１</ParagraphNum>
+          <ParagraphSentence>
+            <Sentence>乙法第三条。</Sentence>
+            <Sentence>乙法第三条及び第四条。</Sentence>
+            <Sentence>乙法第三条の二。</Sentence>
+            <Sentence>乙法第四条及び第九条。</Sentence>
+          </ParagraphSentence>
+        </Paragraph>
+      </Article>
+      <Article Num="4">
+        <ArticleTitle>第四条</ArticleTitle>
+        <Paragraph Num="1">
+          <ParagraphNum>１</ParagraphNum>
+          <ParagraphSentence>
+            <Sentence>丙法第二条。</Sentence>
+            <Sentence>乙法　第六条。</Sentence>
+            <Sentence>乙法第三条から第五条まで。</Sentence>
+          </ParagraphSentence>
+        </Paragraph>
+      </Article>
+    </MainProvision>
+  </LawBody>
+</Law>

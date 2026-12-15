@@ -1,0 +1,120 @@
+{
+  "schema": "jlegal-conformance-expectation/v1",
+  "authorship": "source-only independent fixed expectations; no producer execution",
+  "source_law_key": "SyntheticSkyLog001",
+  "jurisdiction": "Japan",
+  "authority": "Act",
+  "law_number_key": null,
+  "temporal": {
+    "valid_from": null,
+    "valid_to": null,
+    "promulgated": null,
+    "repealed": null
+  },
+  "nodes": [
+    {
+      "locator": "/law/root",
+      "parent_locator": null,
+      "kind": "law",
+      "depth": 0,
+      "ordinal": null,
+      "branch": [],
+      "heading": "空模様記録法",
+      "label": null,
+      "attributes": {"egov_tag": "Law", "Era": "Reiwa", "Year": "6", "Num": "91", "LawType": "Act", "Lang": "ja"},
+      "text": "架空第九十一号空模様記録法この法律において「雲」とは、合成の雲をいう。附則第七条　測る。一雲 風🌱風空そらへH2O光光日\r霧晴　様式第二（附則関係）空の欄 気🎈　末 夜"
+    },
+    {
+      "locator": "/law/root/main_provision/u-193b76a67d162091-lawbody-1-mainprovision-1",
+      "parent_locator": "/law/root",
+      "kind": "main_provision",
+      "depth": 1,
+      "ordinal": null,
+      "branch": [],
+      "heading": null,
+      "label": null,
+      "attributes": {"egov_tag": "MainProvision"},
+      "text": "この法律において「雲」とは、合成の雲をいう。"
+    },
+    {
+      "locator": "/law/root/main_provision/u-193b76a67d162091-lawbody-1-mainprovision-1/paragraph/paragraph-1",
+      "parent_locator": "/law/root/main_provision/u-193b76a67d162091-lawbody-1-mainprovision-1",
+      "kind": "paragraph",
+      "depth": 2,
+      "ordinal": 1,
+      "branch": [],
+      "heading": null,
+      "label": null,
+      "attributes": {"egov_tag": "Paragraph", "Num": "1"},
+      "text": "この法律において「雲」とは、合成の雲をいう。"
+    },
+    {
+      "locator": "/law/root/supplementary_provision/u-4bc3d4a6dc115a23-lawbody-1-supplprovision-1",
+      "parent_locator": "/law/root",
+      "kind": "supplementary_provision",
+      "depth": 1,
+      "ordinal": null,
+      "branch": [],
+      "heading": "附則",
+      "label": null,
+      "attributes": {"egov_tag": "SupplProvision"},
+      "text": "附則第七条　測る。一雲 風🌱風空そらへH2O光光日\r霧晴　"
+    },
+    {
+      "locator": "/law/root/supplementary_provision/u-4bc3d4a6dc115a23-lawbody-1-supplprovision-1/article/article-7",
+      "parent_locator": "/law/root/supplementary_provision/u-4bc3d4a6dc115a23-lawbody-1-supplprovision-1",
+      "kind": "article",
+      "depth": 2,
+      "ordinal": 7,
+      "branch": [],
+      "heading": "第七条",
+      "label": "第七条",
+      "attributes": {"egov_tag": "Article", "Num": "7"},
+      "text": "第七条　測る。一雲 風🌱風空そらへH2O光光日\r霧晴　"
+    },
+    {
+      "locator": "/law/root/supplementary_provision/u-4bc3d4a6dc115a23-lawbody-1-supplprovision-1/article/article-7/paragraph/paragraph-1",
+      "parent_locator": "/law/root/supplementary_provision/u-4bc3d4a6dc115a23-lawbody-1-supplprovision-1/article/article-7",
+      "kind": "paragraph",
+      "depth": 3,
+      "ordinal": 1,
+      "branch": [],
+      "heading": null,
+      "label": null,
+      "attributes": {
+        "egov_tag": "Paragraph",
+        "Num": "1",
+        "@lists-v1": "[[[4],\"Sentence\",[[[6,9],[9,10]]]],[[4,2],\"Column\",[[[10,14],[14,14]],[[14,17]]]],[[4,2,2],\"Sentence\",[[[17,19]]]],[[4,2,2,2],\"Column\",[[[19,21]]]],[[4,3],\"Sentence\",[[[21,22]]]],[[5],\"Sentence\",[[[22,24]]]]]"
+      },
+      "text": "　測る。一雲 風🌱風空そらへH2O光光日\r霧晴　"
+    },
+    {
+      "locator": "/law/root/supplementary_provision/u-4bc3d4a6dc115a23-lawbody-1-supplprovision-1/article/article-7/paragraph/paragraph-1/item/item-1",
+      "parent_locator": "/law/root/supplementary_provision/u-4bc3d4a6dc115a23-lawbody-1-supplprovision-1/article/article-7/paragraph/paragraph-1",
+      "kind": "item",
+      "depth": 4,
+      "ordinal": 1,
+      "branch": [],
+      "heading": "一",
+      "label": "一",
+      "attributes": {"egov_tag": "Item", "Num": "1"},
+      "text": "一雲"
+    },
+    {
+      "locator": "/law/root/appendix/appendix-appdxstyle-2",
+      "parent_locator": "/law/root",
+      "kind": "appendix",
+      "depth": 1,
+      "ordinal": 2,
+      "branch": [],
+      "heading": "様式第二",
+      "label": "様式第二",
+      "attributes": {
+        "egov_tag": "AppdxStyle",
+        "Num": "2",
+        "@figures-v1": "[[[3,2,1],3,\"../sky.svg\"],[[3,2,2],3,\"../sky.svg\"],[[3,2,3],4,\"図?x=1&y=2\"],[[4,1,1],0,\"雪.svg\"]]"
+      },
+      "text": "様式第二（附則関係）空の欄 気🎈　末 夜"
+    }
+  ]
+}

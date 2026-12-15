@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Entirely invented fixture for the external citations example. -->
+<Law LawType="Act">
+  <LawNum>架空法令乙号</LawNum>
+  <LawBody>
+    <LawTitle>乙法</LawTitle>
+    <MainProvision>
+      <Chapter Num="1">
+        <ChapterTitle>第一章</ChapterTitle>
+        <Article Num="3">
+          <ArticleTitle>第三条</ArticleTitle>
+          <Paragraph Num="1">
+            <ParagraphNum>１</ParagraphNum>
+            <ParagraphSentence><Sentence>架空の届出を受け付ける。</Sentence></ParagraphSentence>
+          </Paragraph>
+        </Article>
+        <Article Num="3_2">
+          <ArticleTitle>第三条の二</ArticleTitle>
+          <Paragraph Num="1">
+            <ParagraphNum>１</ParagraphNum>
+            <ParagraphSentence><Sentence>架空の届出の控えを交付する。</Sentence></ParagraphSentence>
+          </Paragraph>
+        </Article>
+      </Chapter>
+      <Chapter Num="2">
+        <ChapterTitle>第二章</ChapterTitle>
+        <Article Num="4">
+          <ArticleTitle>第四条</ArticleTitle>
+          <Paragraph Num="1">
+            <ParagraphNum>１</ParagraphNum>
+            <ParagraphSentence><Sentence>架空の台帳に記録する。</Sentence></ParagraphSentence>
+          </Paragraph>
+        </Article>
+        <Article Num="5">
+          <ArticleTitle>第五条</ArticleTitle>
+          <Paragraph Num="1">
+            <ParagraphNum>１</ParagraphNum>
+            <ParagraphSentence><Sentence>架空の台帳を保存する。</Sentence></ParagraphSentence>
+          </Paragraph>
+        </Article>
+        <Article Num="6" Delete="true">
+          <ArticleTitle>第六条</ArticleTitle>
+        </Article>
+      </Chapter>
+    </MainProvision>
+  </LawBody>
+</Law>

@@ -6,12 +6,14 @@ contains entirely invented XML fragments and display-field examples. Its
 canonical wire format. These are fixed expectations authored in D04-A, the
 oracle preparation step. Their fixture-only tests remain unchanged. The separate
 D04-B acceptance tests now connect these literals to the producer and checker
-under [profile 0.3.0-draft](jlegal-okf-profile-0.3.0-draft.md); fixture acceptance
+under [profile 0.3.0-draft](jlegal-okf-profile-0.3.0-draft.md), whose display
+rules [0.4.0-draft](jlegal-okf-profile-0.4.0-draft.md) and the development
+[0.5.0-draft](jlegal-okf-profile-0.5.0-draft.md) retain. Fixture acceptance
 alone does not establish producer conformance.
 
 ## Authority and scope
 
-The character-data rule is
+The fragments exercise the original character-data rule
 [`JLEGAL-TEXT-PRESERVE-1`](jlegal-okf-profile-0.2.0-draft.md#preservation-levels),
 clarified by `DB-TEXT-1` in the
 [deterministic contract](deterministic-bundle-contract.md#character-data-and-display-grammar).
@@ -29,8 +31,10 @@ XML Schema. They exercise only the listed character-data operations. The display
 inputs contain only the fields needed by the grammar, not complete canonical
 records; their well-formed example `version_id` is a marker binding, not a
 computed node identity. Neither set measures real-law coverage, legal meaning,
-source authenticity, or arbitrary-input conformance. The seven existing
-conformance cases, their expected records, and historical goldens are unchanged.
+source authenticity, or arbitrary-input conformance. The original seven case definitions,
+their source-authored expectations and the historical goldens remain intact.
+The [current catalog](../examples/conformance/cases.json) adds an eighth case
+and updates the version-dependent reference hashes.
 Unsupported nontrivial structures and `NewProvision` remain outside the reviewed
 acceptance scope.
 
@@ -87,6 +91,27 @@ XML parser newline handling and character-reference expansion define parsed
 character data, not the original bytes. `A\r\nB&#xD;C` and `A\nB\rC` are not
 the same source byte sequence. `JLEGAL-BYTE-PRESERVE-1` must be checked separately
 against the retained original XML bytes, never by reserializing a parsed tree.
+
+## List and figure expectations
+
+The [complete invented law](../examples/conformance/sources/list-style.xml)
+and its [independent expectations](../examples/conformance/expected/list-style.json)
+exercise [`JLEGAL-TEXT-PRESERVE-2`](jlegal-okf-profile-0.5.0-draft.md#character-data)
+and the two reserved attributes. Their one-based element paths are relative
+to the owner. The fragment slot notation above remains local to that fixture.
+
+The untrimmed supplementary paragraph contains six Unicode code points before
+the first list. Its first sentence occupies `[6,9)` and consists of a space,
+`風` and `🌱`. The second occupies `[9,10)` and repeats `風`. The first column's
+empty sentence occupies `[14,14)`. Counting code points as text accumulates
+preserves repeated and empty occurrences.
+
+The two consecutive `../sky.svg` figures are both at offset three after
+the space, `気` and `🎈`. U+3000 advances the third offset to four. The
+second form starts with `雪.svg` at zero. Each reference lives only in
+the appendix attribute and source XML. The source body retains the
+intervening text and whitespace. Separate round-trip tests put U+0085,
+U+2028 and U+2029 in text and references. Only LF separates JSONL records.
 
 ## Complete display bodies
 

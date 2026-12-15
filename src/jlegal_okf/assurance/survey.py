@@ -67,7 +67,7 @@ def _worker_envelope(value: dict) -> bool:
         return False
     if type(artifacts) is not dict:
         return False
-    artifact_path = re.compile(r"(?:canonical/(?:corpus|crosswalk|projection)\.jsonl|canonical/manifest\.json|bundle/(?:canonical/(?:corpus|crosswalk|projection)\.jsonl|canonical/manifest\.json|manifest\.json|index\.md|references/source\.xml|derived/knowledge\.md|source/ver_[0-9a-f-]+\.md))\Z")
+    artifact_path = re.compile(r"(?:canonical/(?:corpus|crosswalk|projection)\.jsonl|canonical/manifest\.json|bundle/(?:canonical/(?:corpus|crosswalk|projection)\.jsonl|canonical/manifest\.json|manifest\.json|index\.md|references/source\.xml|derived/knowledge\.md|derived/relations\.json|source/ver_[0-9a-f-]+\.md))\Z")
     return all(type(name) is str and artifact_path.fullmatch(name)
                and type(sha) is str and re.fullmatch(r"[0-9a-f]{64}", sha)
                for name, sha in artifacts.items())
