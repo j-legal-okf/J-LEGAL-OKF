@@ -361,7 +361,7 @@ def built(tmp_path_factory):
     import jlegal_okf.pipeline
     import jlegal_okf.legal_okf
     with pytest.MonkeyPatch.context() as patch:
-        conversion = {"name": "Synthetic independent producer", "version": "test-1", "profile": "J-LEGAL-OKF/0.4.0-draft"}
+        conversion = {"name": "Synthetic independent producer", "version": "test-1", "profile": "J-LEGAL-OKF/0.5.0-draft"}
         patch.setattr(jlegal_okf.pipeline, "JLEGAL_CONVERTER", conversion)
         patch.setattr(jlegal_okf.legal_okf, "JLEGAL_CONVERTER", conversion)
         root = _build_submission(tmp_path_factory.mktemp("conformance-submission"))
@@ -394,7 +394,7 @@ def test_fixed_suite_passes_and_never_invokes_producer(built, tmp_path, monkeypa
     monkeypatch.setattr(jlegal_okf.relations, "extract", forbidden)
     result = check_submission(CATALOG, built / "submission.json", tmp_path / "report")
     assert result["passed"], result
-    assert result["required_case_count"] == 7
+    assert result["required_case_count"] == 8
     assert all(r["status"] == "pass" for r in result["relations"])
     assert result["cases"][0]["layers"]["jori_byte_regression"]["status"] == "not_checked"
     assert _load(built / "matrix/bundle/canonical/manifest.json")["conversion"]["name"] != "JORI Engine"
@@ -444,7 +444,7 @@ def test_source_tamper_has_only_the_two_expected_profile_errors(built):
 
 @pytest.fixture(scope="module")
 def relations_submission(tmp_path_factory):
-    # The fixed catalog's exports have no extracted records. Give a temporary
+    # The matrix export has no extracted records. Give a temporary
     # copy of one case some content that exercises the relations contract.
     root = tmp_path_factory.mktemp("conformance-relations")
     case = dict(_load(CATALOG)["cases"][0])
@@ -707,7 +707,7 @@ def test_reference_producer_passes_fixed_oracle_and_new_byte_golden(tmp_path):
             assert not (root / case["id"] / "corpus").exists()
     assert result["cases"][0]["layers"]["jori_byte_regression"]["status"] == "pass"
     assert [row["layers"]["jori_byte_regression"]["status"] for row in result["cases"]] == [
-        "pass", "pass", "pass", "pass", "pass", "not_checked", "not_checked",
+        "pass", "pass", "pass", "pass", "pass", "pass", "not_checked", "not_checked",
     ]
 
 

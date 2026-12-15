@@ -440,7 +440,7 @@ def test_default_validation_opens_embedded_xml_once(bundle, monkeypatch):
 
 
 def test_profile_literals_agree():
-    assert legal_okf.PROFILE == pipeline.JLEGAL_PROFILE == egov.EGOV_ADMISSION_PROFILE == conformance.PROFILE == "J-LEGAL-OKF/0.4.0-draft"
+    assert legal_okf.PROFILE == pipeline.JLEGAL_PROFILE == egov.EGOV_ADMISSION_PROFILE == conformance.PROFILE == "J-LEGAL-OKF/0.5.0-draft"
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux resource-limit contract")

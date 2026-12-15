@@ -5,9 +5,8 @@
 This document collects, in one place, the known limitations and fail-closed
 behaviors that were previously scattered across
 [`README.md`](../README.md), [`SECURITY.md`](../SECURITY.md), and the
-active [`docs/jlegal-okf-profile-0.4.0-draft.md`](jlegal-okf-profile-0.4.0-draft.md)
-with the [0.3.0-draft](jlegal-okf-profile-0.3.0-draft.md) sections it
-incorporates; section links below point to the incorporated text.
+development [0.5.0-draft profile](jlegal-okf-profile-0.5.0-draft.md)
+and the [earlier provisions](jlegal-okf-profile-0.4.0-draft.md) it incorporates.
 It does not introduce new facts — every statement below is transcribed or
 summarized from the reference implementation (`src/jlegal_okf/`) or from
 one of those existing documents, each cited at point of use. Where those
@@ -28,11 +27,25 @@ supplementary provisions, amendment provisions (with
 `AmendProvisionSentence`), appendices, tables, rows, and cells
 ([profile §"Preservation and scope"](jlegal-okf-profile-0.3.0-draft.md#preservation-and-scope)).
 
+- **List boundaries and form figures have narrow admission rules.**
+  [The grammar](jlegal-okf-profile-0.5.0-draft.md#admission) accepts a list
+  only after items in a paragraph directly inside a supplementary article.
+  Nested groups end at `Sublist3`. A group uses either sentences or columns.
+  Empty sentences are allowed. Empty groups, mixed alternatives,
+  `SentenceList`, skipped levels and namespace-qualified substitutes fail.
+  A child-bearing `Style` is limited to `AppdxStyle/StyleStruct/Style`
+  below `LawBody`, with only direct empty `Fig` children. A
+  `StyleStructTitle` in that structure must be text-only, even where the
+  official schema permits `Ruby` or `Line`. Preserve figure `src` as opaque
+  data. There is no file access, URL resolution, embedding of figure
+  contents or OCR. The historical text-only `Style` path remains available.
+  These checks cover the reviewed paths only. They do not validate a whole
+  law against the official XML Schema.
 - **`NewProvision` is rejected, not flattened.** It fails closed as
   `EGOV_XML_UNSUPPORTED_STRUCTURE:NewProvision` until it has a reviewed
   nested-hierarchy contract (`src/jlegal_okf/egov.py` `_ensure_supported_tree()`).
-  The same fail-closed posture applies to any other structural element
-  outside the reviewed set. Fixed by
+  Unknown branches also fail closed. Outside the extension, an unknown
+  leaf can still contribute character data. Fixed by
   `tests/test_known_limitations.py` `test_new_provision_is_rejected_fail_closed()`.
   A `NewProvision` contains a second legal hierarchy for a material
   amendment. `_ensure_supported_tree()` runs, via `admit_egov_xml()`, over
@@ -107,8 +120,10 @@ supplementary provisions, amendment provisions (with
 
 ## 2. Input parsing posture
 
-Canonical text, defined in profile 0.3.0-draft and unchanged in 0.4.0-draft,
-is character data, including Ruby/Rt, Sup/Sub, Line and accepted Style leaves.
+[Canonical text](jlegal-okf-profile-0.5.0-draft.md#character-data) includes
+Ruby/Rt, Sup/Sub, Line, list sentences and Style text around figures.
+Canonical JSONL uses only LF between records. U+0085, U+2028 and U+2029
+remain data in text and references.
 Inline boundaries and attributes remain in the original XML and cannot be
 reconstructed from plain text alone. The
 source concept has an exact stored-body grammar that preserves canonical CR and
@@ -118,7 +133,7 @@ must treat source as text, without executing HTML or instructions.
 Old profile/corpus/recipe tuples are rejected before reference replay. Preserve
 their original artifacts and pinned historical environment for reproduction;
 recompile original XML to obtain the new tuple. See the
-[active version tuple](jlegal-okf-profile-0.4.0-draft.md#supported-version-tuple)
+[development version tuple](jlegal-okf-profile-0.5.0-draft.md#supported-version-tuple)
 and the [display contract](jlegal-okf-profile-0.3.0-draft.md#complete-source-display-grammar).
 
 XML paths share the bounded reader/parser in `src/jlegal_okf/input_limits.py`
@@ -151,6 +166,13 @@ XML paths share the bounded reader/parser in `src/jlegal_okf/input_limits.py`
   not judgments of official e-Gov XML conformance. There is no CLI bypass.
   Internal helpers accept positive integer keyword limits; invalid limits
   are `INPUT_LIMIT_VALUE`.
+- [Additional inclusive limits](jlegal-okf-profile-0.5.0-draft.md#limits)
+  apply per law during e-Gov admission and canonical reading. The ceilings
+  are 10,000 groups, 10,000 actual list columns, 50,000 list sentences and
+  10,000 figures, with 4,096 UTF-8 bytes per parsed `src`, 1 MiB per compact
+  reserved attribute value and 4 MiB total. The byte checks precede parsing
+  the inner JSON. The enclosing row and complete artifacts may already
+  occupy memory.
 - Inventory preserves every input in its denominator: oversized identities
   remain `INPUT_TOO_LARGE`, excessive depth/elements use the two corresponding
   limit codes, and empty XML remains `INVALID_XML`. Survey exposes only the
@@ -229,7 +251,7 @@ XML paths share the bounded reader/parser in `src/jlegal_okf/input_limits.py`
   disagreement) and `jlegal export-okf` fails closed with
   `JLEGAL_OKF_SOURCE_REQUIRED` (or `..._MISMATCH`) if `--source` is
   omitted or wrong.
-- **Known limitation — one embedded source per bundle.** Profile 0.4.0-draft
+- **Known limitation — one embedded source per bundle.** Profile 0.5.0-draft
   accepts only `references/source.xml`; the earlier
   `references/source-reference.json` hash ledger is refused
   (`JLEGAL_OKF_RELATIONS_SOURCE_UNSUPPORTED`), because the relations index is
@@ -330,6 +352,9 @@ validation checks consistency and source-concept fidelity; it does not prove
 the corpus was derived by re-compiling the embedded XML. That requires the
 explicit `verify_source=True` mode
 (`src/jlegal_okf/legal_okf.py`, `export_okf`, `validate_okf`).
+A structurally valid change to a list span or a figure source can pass the
+ordinary check after recalculating IDs, projections, relations and hashes.
+Use `validate-okf --verify-source` to detect this mismatch with the XML.
 
 Both producers attempt to remove only their own stage on `BaseException`,
 including write/validation/rename failures, `KeyboardInterrupt` and `SystemExit`,
@@ -372,7 +397,8 @@ recorded as unresolved; it is never linked by guesswork.
   `ruleset_provisional: true`. The plan is to fix the rules as `1` and then
   refuse `1-dev`, which would require regenerating indexes from the source
   XML. Do not keep a `1-dev` index as long-term data.
-- **Coverage is limited to the main provision.** Supplementary provisions,
+- **Coverage is limited to the main provision.** The new list sentences,
+  form text and figure references are outside extraction. Supplementary provisions,
   amendment text, tables, quoted structures, and deleted or hidden elements
   with their descendants are not read. References are looked for only in
   `Sentence` elements directly under `ParagraphSentence` or `ItemSentence`, so
@@ -498,7 +524,7 @@ recorded as unresolved; it is never linked by guesswork.
 
 LLM execution, audition, enrichment, and provider integration are excluded
 from this initial public-core slice
-([profile §"Exclusions"](jlegal-okf-profile-0.4.0-draft.md#exclusions);
+([profile §"Exclusions"](jlegal-okf-profile-0.5.0-draft.md#exclusions);
 [`README.md`](../README.md)). To state this explicitly: LLM audition is
 maintained as an independent responsibility of a Private overlay, and it is
 not included in v0.1's required public-core implementation. A Private

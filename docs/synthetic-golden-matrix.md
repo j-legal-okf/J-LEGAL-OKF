@@ -2,15 +2,16 @@
 
 [`examples/fixtures/synthetic_egov_structure_matrix.xml`](../examples/fixtures/synthetic_egov_structure_matrix.xml)
 is a completely invented, offline-only e-Gov-shaped XML document. It conforms
-to the current official e-Gov Japanese-law XML Schema v3 when validated
-against the schema downloaded from the official documentation page. It is a
-regression fixture, not a law, a government publication, or a source for legal
-use. Because the XSD does not define a `LawId` attribute, the regression passes
-the synthetic admission ID explicitly as the reviewed adapter mapping. The current
-companion is
-[`synthetic_egov_structure_matrix.profile-0.4.0-draft.golden.json`](../examples/fixtures/synthetic_egov_structure_matrix.profile-0.4.0-draft.golden.json),
-test-only data under the `jlegal-synthetic-golden/v1` schema. Its canonical
-corpus, crosswalk and projection bytes equal those of the unchanged
+to the complete e-Gov Japanese-law XML Schema v3 checked on 2026-12-15.
+The [conformance suite](conformance-suite.md#cases-and-immutable-expectations)
+records the schema digest. Use this XML only for regression checks.
+Because the XSD does not define a `LawId` attribute, the regression passes
+the synthetic admission ID explicitly as the reviewed adapter mapping.
+The development companion is
+[`synthetic_egov_structure_matrix.profile-0.5.0-draft.golden.json`](../examples/fixtures/synthetic_egov_structure_matrix.profile-0.5.0-draft.golden.json),
+test-only data under the `jlegal-synthetic-golden/v1` schema. The historical
+[0.4.0-draft golden](../examples/fixtures/synthetic_egov_structure_matrix.profile-0.4.0-draft.golden.json)
+records the same corpus, crosswalk and projection bytes as the unchanged
 [0.3.0-draft golden](../examples/fixtures/synthetic_egov_structure_matrix.profile-0.3.0-draft.golden.json),
 which is retained for historical reproduction. The unchanged
 [`synthetic_egov_structure_matrix.golden.json`](../examples/fixtures/synthetic_egov_structure_matrix.golden.json)
@@ -57,6 +58,31 @@ IDs, counts, corpus/projection bytes and digests independently before adopting
 new values. A producer's regenerated output alone is insufficient. A profile
 transition creates a separately named golden; it does not overwrite old evidence.
 
+## Profile 0.5.0-draft dependency changes
+
+For this matrix all 41 nodes retain their text, locators, attributes,
+`node_id` and `version_id` across the transition from 0.4.0-draft. All
+40 projection records and the empty crosswalk are byte-identical. Each
+canonical row changes only its schema to `jori-corpus/v4`. The new corpus
+digest enters the relations index and canonical manifest. Adapter and
+converter metadata also affect the manifest. Exporter and profile labels
+change concept bytes, the profile changes the index and all these changes
+reach the outer manifest. The same 49 files are listed, 50 files including
+the manifest itself.
+
+For each of the five original artifact cases, the test reconstructs the
+previous row schema and manifest metadata in memory and compares all four
+canonical file digests with the
+[0.4.0-draft catalog](../examples/conformance/cases-profile-0.4.0-draft.json).
+This isolates the version changes for a regression check. To produce a
+bundle for a different profile, recompile the original XML with the pinned
+implementation of that profile.
+
+The new [list and figure case](../examples/conformance/sources/list-style.xml)
+has separate [source-authored expectations](../examples/conformance/expected/list-style.json).
+See [the profile](jlegal-okf-profile-0.5.0-draft.md#reserved-attributes) for
+how a boundary or reference change affects a parent's version.
+
 ## Profile 0.3.0-draft dependency changes
 
 The source XML bytes, all source-authored expectations, hierarchy, attributes,
@@ -75,18 +101,21 @@ manifest in both bundles (48 listed entries); two source concept paths change
 with their version IDs. Only `canonical/crosswalk.jsonl` and
 `references/source.xml` remain byte-identical across this matrix transition.
 
-The five normal cases in the current [catalog](../examples/conformance/cases.json)
-have new reference hashes. The byte-identical
+The five normal cases in the [0.3.0-draft catalog](../examples/conformance/cases-profile-0.3.0-draft.json)
+received new reference hashes. The byte-identical
 [historical catalog](../examples/conformance/cases-profile-0.2.0-draft.json), old
 golden and old profile are protected by fixed digest checks. Use an old pinned
 environment to reproduce its historical result; the new checker does not
 recertify old acceptance. Recompile original source for a new bundle instead of
 rewriting an old artifact's schema or hashes.
 
-The current public adapter retains multiple effective dates, references,
-incorporation, read-as clauses, and delegation clauses as source text only. It
-does not resolve them, infer legal meaning, populate validity windows from
-them, or create relation edges. See
+## Interpretation of the matrix
+
+In this fixture the adapter preserves multiple effective dates, references,
+incorporation, read-as clauses and delegation clauses as source text. The
+0.4.0-draft and 0.5.0-draft relations indexes for this matrix are empty.
+The adapter does not infer legal meaning or populate validity windows from
+these clauses. See
 [`docs/known-limitations.md`](known-limitations.md).
 
 The fixture also asserts that an explicit `<Paragraph Num="1"><ParagraphNum/>...`

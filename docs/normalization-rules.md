@@ -2,17 +2,18 @@
 
 ## Status and scope
 
-This catalog documents identifier and comparison-field normalization
-behaviors that the reference implementation already applies on every
-compile. Each rule has a stable ID in the `JLEGAL-NORM-*` series so future
-changes to these behaviors are traceable and reviewable.
+This catalog records identifier and comparison-field normalization and
+links the e-Gov preservation rules that affect version identity. Identifier
+rules retain their stable IDs in the `JLEGAL-NORM-*` series.
 
 This catalog does **not** duplicate two things already documented
 elsewhere in this profile:
 
 - **Byte/text/display preservation** (`JLEGAL-BYTE-PRESERVE-1`,
-  `JLEGAL-TEXT-PRESERVE-1`, `JLEGAL-DISPLAY-TRIM-1`) is normative in
-  [`jlegal-okf-profile-0.2.0-draft.md`, "Preservation levels"](jlegal-okf-profile-0.2.0-draft.md#preservation-levels).
+  `JLEGAL-TEXT-PRESERVE-2`, `JLEGAL-DISPLAY-TRIM-1`) is normative in the
+  [development profile](jlegal-okf-profile-0.5.0-draft.md#character-data)
+  and the [earlier preservation levels](jlegal-okf-profile-0.2.0-draft.md#preservation-levels)
+  it incorporates.
   Those rules govern how source bytes and `LegalNode.text` are preserved or
   trimmed; the rules below govern identifier and locator normalization, a
   distinct concern (identity/addressing, not content preservation), so they
@@ -58,8 +59,7 @@ IDEOGRAPHIC SPACE. However, `unicodedata.normalize("NFKC", ...)` runs
 identifier's edges is stripped, and interior full-width space runs are
 collapsed, as an effect of NFKC rather than of `_WS` matching U+3000
 directly. This is a real behavioral difference from `LegalNode.text`
-(`JLEGAL-TEXT-PRESERVE-1`), where U+3000 is always source character data and
-is never elided.
+(`JLEGAL-TEXT-PRESERVE-2`), where retained U+3000 is never normalized.
 
 **Applies to** (all via `src/jlegal_okf/model.py`), with lowercasing noted
 per call site — this is the complete set of `normalize_identifier()` call
@@ -103,12 +103,9 @@ NFKC-normalized and whitespace-collapsed but keep their original case.
 nonempty after normalization — it does not itself feed a hashed identifier.
 
 **Never applied to** `LegalNode.text` or the source XML bytes. `text` is
-`_render_text`'s result itself (`JLEGAL-TEXT-PRESERVE-1`,
-`src/jlegal_okf/egov.py`), including when it is the empty string; there is no
-fallback to `_element_xml(child)` for an empty render (`_element_xml` is used
-only to serialize an inline/unknown-leaf child inside `_render_text` itself,
-`src/jlegal_okf/egov.py` `_render_text()`) — `text` is never passed to
-`normalize_identifier()`.
+the result of `src/jlegal_okf/egov.py` `_render_text()` under
+`JLEGAL-TEXT-PRESERVE-2`, including an empty result. The renderer adds no
+markup and never passes this text to `normalize_identifier()`.
 
 **Verified examples** (run against this checkout, `.venv/bin/python`):
 
@@ -421,6 +418,27 @@ the resulting IDs) in the six `JLEGAL-NORM-5` tests listed in the "Test
 coverage" section below.
 
 ---
+
+## Preservation rules for e-Gov v4 rows
+
+These are separate from identifier normalization. Each rule below retains
+its own definition across revisions. A change to one requires a new rule
+ID and a profile revision. The previous `JLEGAL-TEXT-PRESERVE-1` remains
+defined by the historical profiles.
+
+| Rule and input | Operation | Failure and compatibility |
+| --- | --- | --- |
+| [`JLEGAL-TEXT-PRESERVE-2`](jlegal-okf-profile-0.5.0-draft.md#character-data) on admitted XML | `src/jlegal_okf/egov.py` `_render_text()` retains parsed character data. Treat `ListSentence` as structural and retain mixed `Style` text around figures. | Reject unsupported structures at admission. Existing fixed text remains unchanged. A change to text enters the owner and ancestor versions. |
+| [`JLEGAL-ATTR-LISTS-1`](jlegal-okf-profile-0.5.0-draft.md#list-boundaries) on an eligible supplementary `Paragraph` | `src/jlegal_okf/egov_structure.py` `collect_structure()` records paths and column-wise sentence ranges relative to the untrimmed paragraph in `@lists-v1`. | Refuse invalid grammar, order, ranges and [limit](jlegal-okf-profile-0.5.0-draft.md#limits) excesses. Moving a boundary changes the paragraph version even with identical text. |
+| [`JLEGAL-ATTR-FIGURES-1`](jlegal-okf-profile-0.5.0-draft.md#figure-references) on `AppdxStyle` | The same collector records paths, offsets local to each `Style` and opaque parsed `src` values in `@figures-v1`. | Refuse misplaced figures, invalid references, inconsistent positions and limit excesses. A reference change enters the appendix version. |
+
+`src/jlegal_okf/egov_structure.py` `validate_attributes()` checks the compact
+JSON values before `src/jlegal_okf/model.py` `version_identifier()` uses
+them. The attributes leave `node_id` and the locator formulas unchanged.
+Compilation binds a changed XML digest to every version via
+`src/jlegal_okf/pipeline.py` `_bind_build_provenance()`. Only source replay
+establishes correspondence between the records and the XML. See
+[the direct contract tests](../tests/test_egov_list_style.py).
 
 ## Test coverage
 

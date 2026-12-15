@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented for the offline list and figure preservation checks. -->
+<Law Era="Reiwa" Year="6" Num="91" LawType="Act" Lang="ja">
+  <LawNum>架空第九十一号</LawNum>
+  <LawBody>
+    <LawTitle>空模様記録法</LawTitle>
+    <MainProvision>
+      <Paragraph Num="1">
+        <ParagraphNum/>
+        <ParagraphSentence><Sentence>この法律において「雲」とは、合成の雲をいう。</Sentence></ParagraphSentence>
+      </Paragraph>
+    </MainProvision>
+    <SupplProvision>
+      <SupplProvisionLabel>附則</SupplProvisionLabel>
+      <Article Num="7">
+        <ArticleTitle>第七条</ArticleTitle>
+        <Paragraph Num="1">
+          <ParagraphNum/>
+          <ParagraphSentence><Sentence>　測る。</Sentence></ParagraphSentence>
+          <Item Num="1"><ItemTitle>一</ItemTitle><ItemSentence><Sentence>雲</Sentence></ItemSentence></Item>
+          <!-- Element positions count every sibling, except comments and PIs. -->
+          <List>
+            <ListSentence>
+              <Sentence Num="1" Function="main" Indent="Paragraph" WritingMode="horizontal"> 風🌱</Sentence>
+              <Sentence Num="2" Function="proviso">風</Sentence>
+            </ListSentence>
+            <Sublist1>
+              <Sublist1Sentence>
+                <Column Num="1" Align="left" LineBreak="true"><Sentence><Ruby>空<Rt>そら</Rt></Ruby>へ</Sentence><Sentence/></Column>
+                <Column Num="2" Align="right" LineBreak="0"><Sentence>H<Sub>2</Sub>O</Sentence></Column>
+              </Sublist1Sentence>
+              <Sublist2>
+                <Sublist2Sentence><Sentence><Line Style="double">光<Sup>光</Sup></Line></Sentence></Sublist2Sentence>
+                <Sublist3>
+                  <Sublist3Sentence><Column><Sentence>日&#13;</Sentence></Column></Sublist3Sentence>
+                </Sublist3>
+              </Sublist2>
+            </Sublist1>
+            <?position ignored?>
+            <Sublist1><Sublist1Sentence><Sentence>霧</Sentence></Sublist1Sentence></Sublist1>
+          </List>
+          <List><ListSentence><Sentence>晴　</Sentence></ListSentence></List>
+        </Paragraph>
+      </Article>
+    </SupplProvision>
+    <AppdxStyle Num="2">
+      <AppdxStyleTitle>様式第二</AppdxStyleTitle>
+      <RelatedArticleNum>（附則関係）</RelatedArticleNum>
+      <StyleStruct>
+        <StyleStructTitle>空の欄</StyleStructTitle>
+        <Style> 気🎈<Fig src="../sky.svg"/><!-- pair --><Fig src="../sky.svg"/>　<Fig src="図?x=1&amp;y=2"/>末 </Style>
+      </StyleStruct>
+      <StyleStruct><Style><Fig src="雪.svg"/>夜</Style></StyleStruct>
+    </AppdxStyle>
+  </LawBody>
+</Law>

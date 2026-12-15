@@ -14,11 +14,21 @@ neither SemVer nor PEP 440 governs.
 
 ## [Unreleased]
 
-The active profile is 0.4.0-draft. Entries explicitly naming 0.3.0-draft or
-0.2.0-draft below record the earlier unreleased transitions; their normative
-documents and goldens remain unchanged historical evidence.
+This development checkout uses profile 0.5.0-draft. Entries for earlier
+transitions retain their original scope. The historical profiles, catalogs
+and goldens remain available for reproduction with their pinned verifiers.
 
 ### Added
+
+- The [0.5.0-draft profile](docs/jlegal-okf-profile-0.5.0-draft.md) specifies
+  `JLEGAL-TEXT-PRESERVE-2`, `JLEGAL-ATTR-LISTS-1` and `JLEGAL-ATTR-FIGURES-1`.
+  Eligible supplementary paragraphs record nested list, column and sentence
+  boundaries. Appendix forms record each opaque figure reference and position.
+  The converter never opens figure targets. Original XML and source-display
+  rules remain intact.
+- A source-authored `list-style` case, new requirements catalog and matrix
+  golden cover the development tuple. Tests check inclusive per-law limits,
+  replay after resealing false attributes and the historical artifact hashes.
 
 - `derived/relations.json` (`jlegal-relations/v1`) in every exported bundle:
   defined terms (`D1`–`D5`, each with the scope the rules assign) and
@@ -37,7 +47,7 @@ documents and goldens remain unchanged historical evidence.
   indexes must be regenerated when the rules are fixed. See
   [the profile](docs/jlegal-okf-profile-0.4.0-draft.md#relations-index) and
   [known limitations](docs/known-limitations.md#6-relations-index).
-- The active `docs/jlegal-okf-profile-0.4.0-draft.md`, incorporating the
+- The then-active `docs/jlegal-okf-profile-0.4.0-draft.md`, incorporating the
   0.3.0-draft sections by reference and adding the bundle file set, the source
   requirement and the relations index contract.
 - The independent conformance checker requires and checks the relations index
@@ -106,6 +116,19 @@ documents and goldens remain unchanged historical evidence.
   contract 0.1.0-draft defined; it is no longer in force.
 
 ### Changed
+
+- **Breaking, profile 0.5.0-draft** moves e-Gov rows to `jori-corpus/v4`,
+  adapter `"3"`, converter `JORI Engine` / `0.3.0-draft` and exporter
+  `jlegal-okf-exporter/0.4.0-draft`. Recompile from the original XML and
+  replay the new bundle. Mixed row, adapter and recipe versions fail before
+  replay. The new attributes affect their owner's version. Changed XML
+  affects all compiled versions through input provenance. The row schema
+  changes corpus and relations digests even when node IDs and projection
+  bytes stay fixed. The bundle file set, relation extraction rules, v5/v6
+  manifest schemas, generic v3 rows and projection formula stay unchanged.
+- Admission refuses misplaced and incomplete lists and unsupported figure
+  forms. Canonical JSONL reading preserves U+0085, U+2028 and U+2029 inside
+  strings and splits records only at LF.
 
 - **Breaking, profile 0.4.0-draft**: profile `J-LEGAL-OKF/0.4.0-draft`, exporter
   `jlegal-okf-exporter/0.3.0-draft` and bundle `jlegal-okf-bundle/v3`, which

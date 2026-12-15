@@ -1,7 +1,7 @@
 """Deterministic J-LEGAL-OKF projection and offline verifier.
 
 The generated legal bundle is deliberately separate from the repository's own
-``okf/`` project-knowledge bundle.  It projects a verified ``jori-corpus/v3``
+``okf/`` project-knowledge bundle.  It projects a verified ``jori-corpus/v4``
 artifact into an official OKF v0.2-shaped bundle without changing canonical
 source text or introducing AI-derived legal assertions.
 """
@@ -32,7 +32,7 @@ from .validation import validate_corpus
 
 PROFILE = JLEGAL_PROFILE
 BUNDLE_SCHEMA = "jlegal-okf-bundle/v3"
-EXPORTER = "jlegal-okf-exporter/0.3.0-draft"
+EXPORTER = "jlegal-okf-exporter/0.4.0-draft"
 _MANIFEST = "manifest.json"
 _SOURCE_STANDARD_FIELDS = {"type", "title", "description", "resource", "sources", "generated", "verified", "status", "jlegal"}
 _SOURCE_JLEGAL_FIELDS = {"profile", "layer", "law_id", "node_id", "version_id", "parent_id", "kind", "locator", "ordinal", "branch", "content_sha256", "source", "temporal", "attributes", "acquisition", "conversion", "converted_at"}
@@ -56,8 +56,20 @@ def _require_egov_profile_corpus(manifest: dict[str, Any], nodes: list[LegalNode
         raise LegalOKFError("JLEGAL_OKF_ACQUISITION")
 
 
+class _FrontmatterDumper(yaml.SafeDumper):
+    """Escape Unicode line breaks that YAML can otherwise fold or normalize."""
+
+    def string(self, value: str) -> yaml.ScalarNode:
+        style = '"' if any(ch in value for ch in "\x85\u2028\u2029") else None
+        return self.represent_scalar("tag:yaml.org,2002:str", value, style=style)
+
+
+_FrontmatterDumper.add_representer(str, _FrontmatterDumper.string)
+
+
 def _yaml(value: dict[str, Any]) -> str:
-    return yaml.safe_dump(value, allow_unicode=True, default_flow_style=False, sort_keys=False, width=1_000_000).replace("...\n", "")
+    return yaml.dump(value, Dumper=_FrontmatterDumper, allow_unicode=True, default_flow_style=False,
+                     sort_keys=False, width=1_000_000).removesuffix("...\n")
 
 
 def _concept(frontmatter: dict[str, Any], body: str) -> bytes:

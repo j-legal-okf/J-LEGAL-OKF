@@ -18,7 +18,7 @@ import uuid
 import yaml
 
 
-PROFILE = "J-LEGAL-OKF/0.4.0-draft"
+PROFILE = "J-LEGAL-OKF/0.5.0-draft"
 RELATIONS_RULESET = "1-dev"
 NAMESPACE = uuid.UUID("9b7b7100-8305-5e41-b8d4-e541ce517491")
 LAYERS = ("okf_format", "profile", "jori_byte_regression")
@@ -159,7 +159,7 @@ def check_okf_format(bundle: Path) -> list[str]:
 
 
 def _records(path: Path) -> list[dict]:
-    values = [_parse(line) for line in _bytes(path).splitlines() if line.strip()]
+    values = [_parse(line) for line in _bytes(path).split(b"\n") if line.strip()]
     _require(all(type(value) is dict for value in values), "RECORD_SHAPE")
     return values
 
@@ -367,7 +367,7 @@ def _profile(bundle: Path, expected: dict, case: dict) -> tuple[list[str], dict[
         node = by_locator.get(fixed["locator"])
         if node is None:
             continue
-        check(node.get("schema") == "jori-corpus/v3", "NODE_SCHEMA")
+        check(node.get("schema") == "jori-corpus/v4", "NODE_SCHEMA")
         check(set(node) == {"schema", "jurisdiction", "authority", "law_number_key", "source_law_key", "law_id", "node_id", "version_id", "parent_id", "kind", "locator", "depth", "ordinal", "branch", "heading", "label", "attributes", "text", "temporal", "source"}, "NODE_KEYS")
         for key in ("jurisdiction", "authority", "law_number_key", "source_law_key", "temporal"):
             check(_canonical(node.get(key)) == _canonical(expected[key]), "NODE_" + key.upper())
@@ -420,7 +420,7 @@ def _profile(bundle: Path, expected: dict, case: dict) -> tuple[list[str], dict[
 
     manifest = _json(files["canonical/manifest.json"])
     # These fixed recipes assert no rights. A rights-bearing case requires a
-    # separately reviewed v6/v2 recipe; accepting its name alone is insufficient.
+    # separately reviewed v6 recipe; accepting its name alone is insufficient.
     manifest_keys = {"schema", "corpus_id", "node_count", "law_count", "crosswalk_count", "projection_count", "hierarchy_status", "canonicalization", "adapter", "adapter_version", "inputs", "required_input_roles", "build_recipe", "corpus_sha256", "crosswalk_sha256", "projection_sha256", "build_options_sha256", "acquisition", "conversion", "converted_at"}
     check(manifest.get("schema") == "jori-manifest/v5" and set(manifest) == manifest_keys, "MANIFEST_SCHEMA")
     check(all(type(manifest.get(k)) is int and manifest[k] >= 0 for k in ("node_count", "law_count", "crosswalk_count", "projection_count"))
@@ -428,7 +428,7 @@ def _profile(bundle: Path, expected: dict, case: dict) -> tuple[list[str], dict[
           and all(type(manifest.get(k)) is list for k in ("inputs", "required_input_roles"))
           and all(type(manifest.get(k)) is dict for k in ("build_recipe", "acquisition", "conversion")), "MANIFEST_TYPES")
     check(manifest.get("adapter") == "egov_xml", "MANIFEST_ADAPTER")
-    check(type(manifest.get("adapter_version")) is str and manifest["adapter_version"] == "2", "ADAPTER_METADATA")
+    check(type(manifest.get("adapter_version")) is str and manifest["adapter_version"] == "3", "ADAPTER_METADATA")
     check(manifest.get("converted_at") == case["converted_at"], "CONVERSION_TIME")
     check(manifest.get("corpus_id") == case["corpus_id"], "CORPUS_ID")
     # Count submitted records independently; the fixed-case empty-crosswalk

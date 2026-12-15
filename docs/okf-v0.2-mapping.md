@@ -13,10 +13,11 @@ scratch directory and reading the generated `source/*.md` and
 `derived/knowledge.md` concept frontmatter directly, not by reading the
 exporter source alone. The original mapping observation used profile 0.2.0-draft.
 The same field structure is retained under
-[0.3.0-draft](jlegal-okf-profile-0.3.0-draft.md) and the active
-[0.4.0-draft](jlegal-okf-profile-0.4.0-draft.md); the converter and exporter
-literals below are checked against 0.4.0-draft synthetic compile/export output.
-0.4.0-draft also adds `derived/relations.json`, a JSON file that is not an OKF
+[0.3.0-draft](jlegal-okf-profile-0.3.0-draft.md),
+[0.4.0-draft](jlegal-okf-profile-0.4.0-draft.md) and the development
+[0.5.0-draft](jlegal-okf-profile-0.5.0-draft.md#supported-version-tuple).
+The literals below describe the 0.5.0-draft reference recipe. Profile
+0.4.0-draft introduced `derived/relations.json`, a JSON file that is not an OKF
 concept; see the [end of §2](#relations-index-file).
 
 A bundle has two concept layers, and every OKF standard key is populated
@@ -35,8 +36,8 @@ differently in each:
 | `title` | `node.heading or node.label or f"{node.kind.value}: {node.locator}"`. In the verified run the law's `MainProvision` node had neither a heading nor a label, so its title fell back to the locator form; the `Article` node's title was its `ArticleCaption` text, `（目的）`. | Fixed `"Derived legal knowledge boundary"`. |
 | `description` | `f"Source-preserving {node.kind.value} from Japanese legal XML."`. | Fixed `"No AI-derived legal knowledge is included in this source-preserving export."`. |
 | `resource` | `jlegal://law/<source_key-or-law_id>/<node_id>` (`quote()`-escaped). | `jlegal://derived/<law_id>`, or `jlegal://derived/multi-law` when the bundle spans more than one `law_id`. |
-| `sources` | Two entries, both layers, unconditionally: `canonical-corpus` (`/canonical/corpus.jsonl`) and `official-source` (the embedded source reference path `src/jlegal_okf/legal_okf.py` `_source_reference()` returns — `/references/source.xml`, the only source 0.4.0-draft accepts; see `docs/known-limitations.md` §3). | Same two entries. |
-| `generated` | `{"by": EXPORTER}`, where `EXPORTER` is the fixed string `jlegal-okf-exporter/0.3.0-draft`. | Same. |
+| `sources` | Two entries, both layers, unconditionally: `canonical-corpus` (`/canonical/corpus.jsonl`) and `official-source` (the embedded source reference path `src/jlegal_okf/legal_okf.py` `_source_reference()` returns — `/references/source.xml`, the only accepted source path; see `docs/known-limitations.md` §3). | Same two entries. |
+| `generated` | `{"by": EXPORTER}`, where `EXPORTER` is the fixed string `jlegal-okf-exporter/0.4.0-draft`. | Same. |
 | `verified` | Always `[]`. See §3 below. | Always `[]`. |
 | `status` | Fixed literal `"draft"`. | Fixed literal `"draft"`. |
 
@@ -49,7 +50,7 @@ e-Gov acquisition record, `rights` field always `null` —
 `docs/known-limitations.md` §3), `conversion` (the fixed
 `name`/`version`/`profile` triple carried unchanged from
 `src/jlegal_okf/pipeline.py` `JLEGAL_CONVERTER` — under the active tuple this is
-`{"name": "JORI Engine", "version": "0.2.0-draft", "profile": "J-LEGAL-OKF/0.4.0-draft"}`),
+`{"name": "JORI Engine", "version": "0.3.0-draft", "profile": "J-LEGAL-OKF/0.5.0-draft"}`),
 and `converted_at`.
 
 The source layer additionally carries the canonical node's own identity and
@@ -59,7 +60,7 @@ content fields verbatim: `law_id`, `node_id`, `version_id`, `parent_id`,
 `adapter`, `source_key`, `page`, `byte_start`, `byte_end`), the full
 `Temporal` (`valid_from`, `valid_to`, `promulgated`, `repealed` — see
 `docs/known-limitations.md` §4 for what an `egov_xml`-adapted corpus
-actually populates there), and `attributes` (the node's XML attribute
+actually populates there), and `attributes` (the node's attribute
 pairs — in the verified run this included `egov_tag` and
 `build_provenance_sha256`, but the two are not attached at the same point:
 `egov_tag` is written directly by
@@ -69,6 +70,14 @@ absent from that adapter's raw output and is attached afterward, once per
 compile, by
 `src/jlegal_okf/pipeline.py` `_bind_build_provenance()` — it fingerprints
 the build recipe and inputs, not anything in the source XML).
+
+For the eligible structures in the [offline example](../README.md#offline-list-and-figure-example),
+`jlegal.attributes` includes the paragraph's `@lists-v1` and the appendix's
+`@figures-v1` on their respective concepts. Each value is a compact JSON
+string, identical to the corresponding canonical attribute. Read these
+values by following a projection's `version_id` to the canonical row or
+`source/<version_id>.md`. A figure reference stays opaque. Never open,
+fetch or render the referenced resource.
 
 The derived layer instead carries `source_version_ids` (always `[]`; no
 current adapter or CLI path produces derived content that would reference
@@ -119,13 +128,11 @@ generic-adapter caller claim" (`docs/known-limitations.md` §4), because that
 guarantee lives entirely inside `jlegal`, which such a consumer is free to
 skip.
 
-**OKF v0.2 conformance is the floor this bundle's shape satisfies; passing
-`jlegal validate-okf` is the ceiling this profile actually guarantees.**
-Anything in between — reading the standard keys and trusting the result as
-this profile's fail-closed guarantees, without also validating and
-consuming `jlegal` — is outside what this profile promises.
-`src/jlegal_okf/legal_okf.py` `validate_okf()` is the only check that
-recomputes every `jlegal` field from the canonical corpus and rejects a
-bundle whose frontmatter disagrees with it
-(`src/jlegal_okf/legal_okf.py` `_validate_source_concept()`); reading the
-OKF standard keys alone does not run any of that.
+Reading the standard keys alone establishes no source correspondence.
+`src/jlegal_okf/legal_okf.py` `validate_okf()` checks source concepts
+against the canonical corpus with `_validate_source_concept()`.
+Consistently changed attributes and digests can still agree internally.
+Use `jlegal validate-okf … --verify-source` to compare the canonical data
+with a reconstruction from the embedded XML. The
+[fixed-case checks](conformance-suite.md#three-separately-reported-layers)
+report format, profile and optional reference bytes separately.

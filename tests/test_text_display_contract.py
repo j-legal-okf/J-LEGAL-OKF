@@ -31,7 +31,7 @@ CATALOG = json.loads((ROOT / "examples/conformance/cases.json").read_bytes())
 MATRIX = CATALOG["cases"][0]
 SOURCE = ROOT / "examples/conformance" / MATRIX["source"]
 ORACLE = json.loads((ROOT / "examples/conformance/text-display-oracle.json").read_bytes())
-CONVERSION = {"name": "JORI Engine", "version": "0.2.0-draft", "profile": "J-LEGAL-OKF/0.4.0-draft"}
+CONVERSION = {"name": "JORI Engine", "version": "0.3.0-draft", "profile": "J-LEGAL-OKF/0.5.0-draft"}
 
 
 def _json_bytes(value):
@@ -155,10 +155,10 @@ def test_coordinated_tuple_source_structure_and_fixed_expected(matrix_bundle):
     assert codes == []
     manifest = json.loads((bundle / "canonical/manifest.json").read_bytes())
     assert manifest["conversion"] == CONVERSION
-    assert manifest["adapter_version"] == "2"
-    assert {n["schema"] for n in by_locator.values()} == {"jori-corpus/v3"}
+    assert manifest["adapter_version"] == "3"
+    assert {n["schema"] for n in by_locator.values()} == {"jori-corpus/v4"}
     assert admit_egov_xml(SOURCE, law_id=MATRIX["official_law_id"]).report(accepted=True, receipt_verified=False)["profile"] == CONVERSION["profile"]
-    assert EXPORTER == "jlegal-okf-exporter/0.3.0-draft"
+    assert EXPORTER == "jlegal-okf-exporter/0.4.0-draft"
     assert (bundle / "references/source.xml").read_bytes() == SOURCE.read_bytes()
     assert validate_okf(bundle, verify_source=True)["source_reverified"]
     # Exact independently authored hierarchy/locators/attributes, not just text.
@@ -223,6 +223,10 @@ def test_law_title_newlines_survive_index_and_resealed_changes_fail(tmp_path, en
 
 @pytest.mark.parametrize("mutation,code", [
     ("corpus-v2", "CORPUS_SCHEMA_UNSUPPORTED"),
+    ("corpus-v3", "CORPUS_SCHEMA_UNSUPPORTED"),
+    ("adapter-v2", "MANIFEST_OPTIONS"),
+    ("profile-0.4", "MANIFEST_ACQUISITION"),
+    ("converter-0.2", "MANIFEST_ACQUISITION"),
     ("adapter-v1", "MANIFEST_OPTIONS"),
     ("old-profile", "MANIFEST_ACQUISITION"),
     ("previous-profile", "MANIFEST_ACQUISITION"),
@@ -237,9 +241,16 @@ def test_old_or_mixed_tuple_is_rejected_before_replay(matrix_bundle, tmp_path, m
     path = bundle / "canonical/manifest.json"
     manifest = json.loads(path.read_bytes())
     corpus = bundle / "canonical/corpus.jsonl"
-    if mutation in {"corpus-v2", "old-tuple"}:
-        corpus.write_bytes(corpus.read_bytes().replace(b'"schema":"jori-corpus/v3"', b'"schema":"jori-corpus/v2"'))
+    if mutation in {"corpus-v2", "corpus-v3", "old-tuple"}:
+        previous = b"jori-corpus/v3" if mutation == "corpus-v3" else b"jori-corpus/v2"
+        corpus.write_bytes(corpus.read_bytes().replace(b"jori-corpus/v4", previous))
         manifest["corpus_sha256"] = hashlib.sha256(corpus.read_bytes()).hexdigest()
+    if mutation == "adapter-v2":
+        manifest["adapter_version"] = "2"
+    if mutation == "profile-0.4":
+        manifest["conversion"]["profile"] = "J-LEGAL-OKF/0.4.0-draft"
+    if mutation == "converter-0.2":
+        manifest["conversion"]["version"] = "0.2.0-draft"
     if mutation in {"adapter-v1", "old-tuple"}:
         manifest["adapter_version"] = "1"
     if mutation in {"old-profile", "old-tuple"}:
@@ -253,6 +264,8 @@ def test_old_or_mixed_tuple_is_rejected_before_replay(matrix_bundle, tmp_path, m
         for key in ("conversion", "acquisition", "converted_at"):
             manifest.pop(key)
     path.write_bytes(_json_bytes(manifest))
+    if mutation != "missing-conversion":
+        _reseal(bundle)
     calls = []
     monkeypatch.setattr(pipeline, "_rebuild_from_manifest", lambda *args: calls.append(True))
     with pytest.raises(JLegalError, match=code):
@@ -260,7 +273,7 @@ def test_old_or_mixed_tuple_is_rejected_before_replay(matrix_bundle, tmp_path, m
     assert calls == []
 
 
-@pytest.mark.parametrize("version", ["1", "999", 2, True, None, [], {}])
+@pytest.mark.parametrize("version", ["1", "2", "999", 2, 3, True, None, [], {}])
 def test_checker_rejects_wrong_adapter_version(matrix_bundle, tmp_path, version):
     bundle = tmp_path / "bundle"
     shutil.copytree(matrix_bundle, bundle)
@@ -305,7 +318,7 @@ def test_resealed_display_failures_are_distinct_from_content_hash(matrix_bundle,
         validate_okf(bundle, verify_source=True)
 
 
-@pytest.mark.parametrize("schema", ["jori-corpus/v2", "jori-corpus/unknown"])
+@pytest.mark.parametrize("schema", ["jori-corpus/v2", "jori-corpus/v3", "jori-corpus/unknown"])
 def test_checker_rejects_old_corpus_schema_after_resealing(matrix_bundle, tmp_path, schema):
     bundle = tmp_path / "bundle"
     shutil.copytree(matrix_bundle, bundle)
@@ -330,7 +343,7 @@ def test_checker_rejects_old_corpus_schema_after_resealing(matrix_bundle, tmp_pa
 
 
 @pytest.mark.parametrize("adapter", ["json", "xml", "html"])
-def test_generic_adapters_keep_version_one_with_shared_corpus_v3(tmp_path, adapter):
+def test_generic_adapters_keep_version_one_and_frozen_v3_bytes(tmp_path, adapter):
     source = tmp_path / ("source." + adapter)
     if adapter == "json":
         source.write_bytes(_json_bytes({"jurisdiction": "Example", "authority": "Act", "law_number_key": "1",
@@ -345,3 +358,11 @@ def test_generic_adapters_keep_version_one_with_shared_corpus_v3(tmp_path, adapt
     manifest = verify_manifest(corpus / "corpus.jsonl", corpus / "manifest.json", verify_inputs=True, source=source)
     assert manifest["adapter_version"] == "1" and manifest["schema"] == "jori-manifest/v3"
     assert {n.to_dict()["schema"] for n in read_jsonl(corpus / "corpus.jsonl")} == {"jori-corpus/v3"}
+    # Historical byte fingerprints include all four filenames and complete files.
+    frozen = {
+        "json": "754f0b9f7c57f8efa4efff47bf6606dceb2cad2767ddb5028a372d1d9b3b9edc",
+        "xml": "71ddd0c09cece13179b0cb561e662bc00a05567be07f5180528dd06cb1f36e57",
+        "html": "2ef83f8aa52f07b81c1a7ac25fe42a934330bf56be8b9ba057424f3b7b04f243",
+    }
+    hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in corpus.iterdir()}
+    assert hashlib.sha256(_json_bytes(hashes)).hexdigest() == frozen[adapter]

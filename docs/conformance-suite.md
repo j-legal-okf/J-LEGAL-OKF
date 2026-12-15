@@ -5,7 +5,7 @@ producer model, adapter, pipeline, or bundle validator and runs no submitted
 program. The reviewed catalog is
 [`examples/conformance/cases.json`](../examples/conformance/cases.json), with
 normative anchors, levels, methods and case links in
-[`requirements.json`](../examples/conformance/requirements.json).
+[`requirements-profile-0.5.0-draft.json`](../examples/conformance/requirements-profile-0.5.0-draft.json).
 
 Passing means that these fixed artifacts meet the listed checks. It does not
 prove arbitrary-input conformance, attest which implementation produced them,
@@ -20,7 +20,7 @@ recorded measurement workflow.
 | --- | --- | --- |
 | `okf_format` | UTF-8 concepts, YAML frontmatter and nonempty string `type`; reserved index frontmatter placement and log date headings | Mechanical checks of the fixed official specification's format floor; no editorial or prose interpretation |
 | `profile` | Fixed source bytes and explicit law key; every expected node, text, own XML attribute, parent, ordinal, branch, temporal field and UUID; projections, source concepts, build/source digests, the relations index's form and node binding, and cross-case relations | The listed fixed-case profile invariants hold |
-| `jori_byte_regression` | Optional fixed reference hashes for all five normal cases under profile 0.4.0-draft | Exact compatibility with that JORI recipe; never required for another producer's common result |
+| `jori_byte_regression` | Optional fixed reference hashes for all six normal cases under profile 0.5.0-draft | Exact compatibility with that JORI recipe; never required for another producer's common result |
 
 The official source is [OKF v0.2 at commit
 `ad30107c31c06aec8a7d5636e0d1058118604e6f`](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/ad30107c31c06aec8a7d5636e0d1058118604e6f/SPEC.md#11-conformance).
@@ -33,7 +33,7 @@ catalog; the runner uses the reviewed local catalog and does not fetch it.
 
 ## Cases and immutable expectations
 
-The seven required cases are:
+The catalog requires eight cases.
 
 1. `matrix`: the existing 16-feature structure matrix, copied byte-for-byte.
 2. `edges`: preserved U+3000/U+00A0, repeated spaces and leaf newlines; empty
@@ -41,10 +41,18 @@ The seven required cases are:
 3. `appendix-alone`: the same matrix with its `AppdxStyle` sibling removed.
 4. `relocated`: the matrix recipe repeated under another input/output directory.
 5. `different-time`: the matrix with a different fixed conversion timestamp.
-6. `tampered-source`: a matrix bundle whose embedded source bytes are changed.
+6. [`list-style`](../examples/conformance/sources/list-style.xml) exercises
+   supplementary lists through `Sublist3`, empty and repeated text, ruby,
+   columns, a CR reference, and forms with adjacent repeated figures.
+   [The independent expected values](../examples/conformance/expected/list-style.json)
+   fix every parent's text and the exact `@lists-v1` and `@figures-v1` strings.
+   Resealing a changed sentence boundary or figure reference, including
+   recomputed IDs, projections, relations and hashes, still gives
+   `NODE_ATTRIBUTES`. Source replay separately rejects the changed corpus.
+7. `tampered-source`: a matrix bundle whose embedded source bytes are changed.
    The runner itself must detect the mismatch; a bare rejection claim is
    insufficient. Other profile failures still fail this case.
-7. `new-provision`: a schema-valid but unsupported nested amendment, with a
+8. `new-provision`: a schema-valid but unsupported nested amendment, with a
    rejection record carrying `EGOV_XML_UNSUPPORTED_STRUCTURE:NewProvision`.
 
 The matrix covers missing article numbers, deletion, branch numbering, implicit
@@ -62,8 +70,8 @@ All catalog recipes assert no rights area, so their wire contracts are
 `jori-projection/v1`. Rights-bearing v6 cases require a separately reviewed
 recipe; changing only a schema name cannot pass these no-rights cases.
 
-The active [0.4.0-draft profile](jlegal-okf-profile-0.4.0-draft.md) requires
-`jori-corpus/v3` and e-Gov adapter version string `"2"`. `NODE_SCHEMA` and
+The development [0.5.0-draft profile](jlegal-okf-profile-0.5.0-draft.md) requires
+`jori-corpus/v4` and e-Gov adapter version string `"3"`. `NODE_SCHEMA` and
 `ADAPTER_METADATA` reject old, unknown or malformed values; non-string adapter
 versions additionally fail `MANIFEST_TYPES`. Converter name/version remain
 producer-independent, with the supported profile required by
@@ -80,10 +88,11 @@ span lengths and record order from [profile §"Relations index"](jlegal-okf-prof
 corpus node with the same `node_id` on all four identifiers, within one law
 (`RELATIONS_BINDING`). It does not parse the source XML or rebuild the index,
 so it cannot tell whether a well-formed, correctly bound index lists exactly
-what the rules extract; the reference validator's rebuild does that. The fixed
-cases produce empty indexes, so tests exercise these checks on a temporary
-catalog with definitions and references, and compare each rejection with the
-producer's strict reader. A test loads the checker file alone in an isolated
+what the rules extract. The reference validator rebuilds the index for this
+comparison. The `list-style` case has a `D2` definition in the main provision.
+The other fixed exports have empty indexes. A temporary catalog adds
+further definitions and references for comparison with the producer's
+strict reader. A test loads the checker file alone in an isolated
 interpreter and asserts that no `jlegal_okf` module is imported.
 
 Every source concept must match the complete `DB-DISPLAY-1` construction,
@@ -104,8 +113,9 @@ not require those flags to be duplicated on every ancestor. This allowance
 does not relax any own-attribute, child-node, text, or identity assertion.
 
 The full official [e-Gov v3 XSD](https://laws.e-gov.go.jp/file/XMLSchemaForJapaneseLaw_v3.xsd)
-validated all four XML inputs on 2026-09-19. The complete XSD has no imports or
-includes; its SHA-256 is
+validated the four original XML inputs on 2026-09-19. On 2026-12-15 the
+same complete schema validated all five distinct XML inputs including
+`list-style`. It has no imports or includes. Its SHA-256 is
 `f5e11ddb0d91c26232d6eb49a59001c3f5d418ef34fd2aef3b59223a6f633276`.
 The schema is not distributed. All inputs are entirely invented, not legal
 sources. An empty table cell uses a schema-valid empty `Sentence` child.
@@ -121,9 +131,9 @@ Accordingly, that unmodified reference submission reported `NODE_TEXT` for
 passed the separate historical JORI byte golden. These observations remain
 historical evidence; they never made markup an exception to the text rule.
 
-Profile 0.3.0-draft corrects the renderer and enforces the complete display
-grammar. All seven cases now exercise the real producer without a rendering
-patch. The five normal cases pass common checks, source replay and their new
+Profile 0.3.0-draft corrected the renderer and enforced the complete display
+grammar. All seven original cases exercised the real producer without a rendering
+patch. The five original normal cases passed common checks, source replay and their
 reference hashes. `tampered-source` passes the expected-detection test while
 the input is rejected; `new-provision` passes the expected-rejection test while
 conversion remains unsupported. Passing these tests does not accept those two
@@ -132,11 +142,12 @@ inputs.
 A fixture-only producer stand-in changes only converter name/version. Its
 artifacts pass the common checks and fail optional reference bytes. This is a
 checker acceptance test, not evidence of a released second implementation.
-The old catalogs for [0.2.0-draft](../examples/conformance/cases-profile-0.2.0-draft.json)
-and [0.3.0-draft](../examples/conformance/cases-profile-0.3.0-draft.json) and
-the old matrix goldens remain byte-identical for use with their pinned historical
-environment, not for recertification by this checker. Source and expected JSON
-files and their digests remain unchanged.
+The catalogs for [0.2.0-draft](../examples/conformance/cases-profile-0.2.0-draft.json),
+[0.3.0-draft](../examples/conformance/cases-profile-0.3.0-draft.json) and
+[0.4.0-draft](../examples/conformance/cases-profile-0.4.0-draft.json), their
+[requirements](../examples/conformance/requirements.json) and old matrix goldens
+remain byte-identical for historical reproduction. Existing source files,
+expected records, their digests and all four cross-case relations remain unchanged.
 
 ## Acceptance contract and current gaps
 
@@ -186,10 +197,10 @@ The implemented `DB-TEXT-1` and `DB-DISPLAY-1` checks use the independent
 Execution attestation, additional parser limits and use eligibility remain
 pending; fixed artifact checks do not imply any of those capabilities.
 
-`requirements.json` records the implemented count, projection, text and display requirements in its
+`requirements-profile-0.5.0-draft.json` records the count, projection,
+text, display and reserved attribute requirements in its
 `requirements` array. Its separate `contract_design` link remains non-executable
-metadata; a design reference adds no executed test or guarantee. The seven
-catalog cases and their immutable source-authored oracles remain unchanged.
+metadata. A design reference adds no executed test or guarantee.
 
 ## Submission and execution
 
@@ -218,7 +229,7 @@ responsibility. Keep the catalog hash in any cited result.
 ```
 
 This excerpt intentionally shows one entry; submitting it alone fails because
-all seven case IDs are required. Duplicate or unknown IDs fail too. Use each
+all eight case IDs are required. Duplicate or unknown IDs fail too. Use each
 catalog case's exact source, law key, corpus ID and fixed `converted_at` recipe.
 For `new-provision`, use `outcome: "rejected"` and a relative `rejection` file
 instead of `bundle`. That JSON object contains `accepted: false`, `code`,
