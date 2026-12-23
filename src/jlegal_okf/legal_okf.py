@@ -338,7 +338,14 @@ def export_okf(corpus: str | Path, manifest: str | Path, out_dir: str | Path, *,
     # report success at a path that the caller cannot open.
     if ".." in requested.parts and not requested.parent.is_dir():
         raise LegalOKFError(f"JLEGAL_OKF_OUTPUT_PARENT: {requested}")
-    destination = requested.parent.resolve() / requested.name
+    # Resolve only the existing prefix. A non-strict resolve can silently
+    # erase a missing step inside a symlink target such as "missing/..".
+    ancestor = requested.parent
+    while not os.path.lexists(ancestor) and ancestor != ancestor.parent:
+        ancestor = ancestor.parent
+    if not ancestor.is_dir():
+        raise LegalOKFError(f"JLEGAL_OKF_OUTPUT_PARENT: {requested}")
+    destination = ancestor.resolve(strict=True) / requested.relative_to(ancestor)
     if os.path.lexists(destination):
         raise LegalOKFError(f"JLEGAL_OKF_OUTPUT_EXISTS_REFUSED: {destination}")
     destination.parent.mkdir(parents=True, exist_ok=True)

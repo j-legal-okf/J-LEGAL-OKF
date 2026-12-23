@@ -48,7 +48,9 @@ Outside fenced code, no other link may appear. An inline link elsewhere, a
 reference link, a link definition, an autolink, HTML and an indented fence each
 fail the check, because skipping them would hide a target. This includes the
 text after an entry: an unescaped `<` before a letter, `/`, `!` or `?` fails,
-even in a code span. A bare URL is text. This is a condition of the legal
+even in a code span. The same applies to `<` followed by an email local
+part and `@`, including when the address starts with a digit or punctuation.
+A bare URL is text. This is a condition of the legal
 profile. The `okf_format` layer still accepts broken links.
 
 That layer needs one heading in each index: levels 1 to 6, or underlined text.

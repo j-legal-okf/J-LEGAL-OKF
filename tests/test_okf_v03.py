@@ -202,6 +202,8 @@ def test_exporter_must_be_a_tool_actor(original, tmp_path, actor):
     lambda line: line + "\n- [追記](missing&#46;md)", lambda line: line + "\n- x\n  ```\n- [追記](missing.md)",
     lambda line: line + "\r- [追記](missing.md)",
     # Autolinks and inline HTML hide a target after a description or in prose.
+    lambda line: line + " <1@example.org>", lambda line: line + "\n\nSee <+a@example.org>.",
+    lambda line: line + " <_@example.org>", lambda line: line + " <`@example.org>",
     lambda line: line + " See <https://example.org/>.", lambda line: line + "\n\nSee <mailto:a@example.org>.",
     lambda line: line + '（<a href="missing.md">追記</a>）', lambda line: line + "\n- <https://example.org/>",
     lambda line: line + " \\\\<https://example.org/>", lambda line: line + " `a\\`<https://example.org/>",
@@ -232,6 +234,11 @@ def test_equivalent_index_entries(original, tmp_path, entry):
     assert profile_codes(root) == []
 
 
+def test_email_like_text_is_not_an_autolink():
+    assert _listed_targets(r"See \<1@example.org> or 1 <2 and 3 > 2") == set()
+    assert _listed_targets("~~~\n<1@example.org>\n~~~") == set()
+
+
 @pytest.mark.parametrize("body,valid", [
     ("# A\n", True), ("## A\n\n* [a](a.md)\n", True), ("###### A\n", True), ("   ## A\r\n", True), ("A\n===\n", True),
     ("A\n---\n", True), ("```\nx\n```\n## A\n", True), ("", False), ("text\n", False), ("#A\n", False), ("####### A\n", False),
@@ -241,6 +248,10 @@ def test_equivalent_index_entries(original, tmp_path, entry):
     ("1. a\n===\n", False), ("<!--\n\n# A\n-->\n", False), ("<div>\n# A\n</div>\n", False), ("```\n# A\n~~~\n", False),
     ("text\n\n===\n", False), ("    a\n---\n", False),
     # Text inside a list item, whatever its form, names no section.
+    ("- one\n  continuation\nlazy continuation\n  # Nested", False),
+    ("- one\nlazy\nmore\n\n  # Nested", False),
+    ("- one\n2. new list\n  # Section", True),
+    ("- one\nlazy\n# Section", True), ("- one\nlazy\n\nSection\n===", True),
     ("- ~~~\n  # a\n- b\n", False), ("- <div>\n  # a\n", False), ("- a\n\n  # b\n", False), ("10. a\n    # b\n", False),
     ("-\ta\n\n  ```\n  # b\n", False), ("- a\n\n  b\nc\n---\n", False),
     ("- a\n# A\n", True), ("- a\n # A\n", True), ("- ~~~\n# A\n", True), ("10. a\n   # A\n", True), ("-\n\n  # A\n", True),
@@ -312,9 +323,12 @@ def test_export_refuses_a_linked_final_name(original, tmp_path, target):
     assert validate_okf(tmp_path / "parent/new", verify_source=True)["source_reverified"]
 
 
-@pytest.mark.parametrize("name", ["absent/../new", "file/../new", "absent/..", "real/absent/../../new"])
+@pytest.mark.parametrize("name", ["absent/../new", "file/../new", "absent/..", "real/absent/../../new",
+                                   "bad-parent/new", "bad-parent/sub/new", "broken/new"])
 def test_export_refuses_a_parent_step_that_does_not_exist(original, tmp_path, name):
     canonical, source = original / "canonical", original / "references/source.xml"
+    (tmp_path / "bad-parent").symlink_to("missing/..")
+    (tmp_path / "broken").symlink_to("missing")
     (tmp_path / "file").write_text("kept")
     (tmp_path / "real/sub").mkdir(parents=True)
     before = sorted(tmp_path.rglob("*"))
@@ -323,7 +337,7 @@ def test_export_refuses_a_parent_step_that_does_not_exist(original, tmp_path, na
     assert sorted(tmp_path.rglob("*")) == before
     # Existing steps and new parents without ".." still work at the same path.
     (tmp_path / "link").symlink_to("real/sub")
-    for out in ("real/../new", "link/../new", "a/b/new"):
+    for out in ("real/../new", "link/../new", "a/b/new", "link/fresh/new"):
         export_okf(canonical / "corpus.jsonl", canonical / "manifest.json", f"{tmp_path}/{out}", source=source)
         assert validate_okf(f"{tmp_path}/{out}")["valid"]
     assert (tmp_path / "real/new").is_dir()

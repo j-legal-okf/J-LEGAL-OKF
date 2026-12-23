@@ -298,27 +298,31 @@ def _has_heading(text: str) -> bool:
         if content and len(columns) - len(columns.lstrip(" ")) >= content:
             paragraph, lazy = False, True
             continue
-        content = 0
         if re.match(r" {0,3}#{1,6}(?:[ \t]|\Z)", line):
             return True
         if paragraph and re.fullmatch(r" {0,3}(?:=+|-+)[ \t]*", line):
             return True
         opened = _FENCE.match(line)
         if opened:
+            content = 0
             fence, paragraph, lazy = opened[1], False, False
             continue
         kinds = _HTML if paragraph or lazy else [*_HTML, _HTML_TAG]
         block = next(((start, end) for start, end in kinds if start.match(line)), None)
         if block:
+            content = 0
             paragraph = lazy = False
             # A one-line block ends where it starts; the opening is not its end.
             rest = line[block[0].match(line).end():]
             html_end = None if block[1].search(rest) and rest else block[1]
             continue
         if _BREAK.fullmatch(line):
+            content = 0
             paragraph = lazy = False
             continue
         item = _LIST_ITEM.match(line)
+        # An unindented continuation can still belong to the list paragraph.
+        # Preserve its content column until a block interrupts the paragraph.
         if item and not (paragraph and (item[2] is None or item[1] not in (None, "1"))):
             paragraph, lazy, empty_item = False, item[2] is not None, item[2] is None
             marker = re.match(r" *[^ ]+", columns).end()
@@ -326,8 +330,10 @@ def _has_heading(text: str) -> bool:
             # Five or more spaces start indented code one space after the marker.
             content = marker + 1 if empty_item or text_at > marker + 4 else text_at
         elif re.match(r" {0,3}>", line):
+            content = 0
             paragraph, lazy = False, True
         elif not paragraph and not lazy:
+            content = 0
             paragraph = re.match(r" {0,3}[^ \t]", line) is not None
     return False
 
@@ -339,7 +345,7 @@ _ENTRY = re.compile(rf"[-*+] {{1,4}}\[{_LABEL}\]\(([^()<>&\\\s]+)\)(.*)")
 _REFERENCE = re.compile(r"\]\(|\]\[|\]:")
 _ESCAPE = re.compile(r"\\.")
 # An autolink, an HTML tag, a comment or another construct that "<" can open.
-_MARKUP = re.compile(r"<[a-z/!?]", re.I)
+_MARKUP = re.compile(r"<(?:[a-z/!?]|[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@)", re.I)
 
 
 def _listed_targets(listing: str) -> set | None:
