@@ -9,11 +9,12 @@ enforce every row below. The
 text/display tuple under [Version transition](#version-transition). The
 [0.4.0-draft transition](#transition-to-040-draft) added the relations index.
 The [0.5.0-draft transition](#transition-to-050-draft) specifies the
-development tuple, text and structure rules for this checkout.
+inherited text and structure rules. The [0.6.0-draft profile](jlegal-okf-profile-0.6.0-draft.md)
+defines the current OKF v0.3 export, provenance and validation contract.
 Existing rules retain their definitions. `T` identifies a requirement introduced
 as a target in this design; DB-DISPLAY-1 is now implemented, while the other `T`
 rows remain pending. The executable fixed-case requirements are separately
-identified in [requirements-profile-0.5.0-draft.json](../examples/conformance/requirements-profile-0.5.0-draft.json).
+identified in [requirements-profile-0.6.0-draft.json](../examples/conformance/requirements-profile-0.6.0-draft.json).
 
 No result here certifies legal truth, source authenticity, completeness of all
 applicable law, or correctness of a legal answer. Hash agreement establishes
@@ -71,7 +72,7 @@ implementation and must not be reported as an available CLI feature.
 | DB-REPLAY-1 / T | Profile, source re-verification; explicit source and supported recipe | Source input is rechecked; source-to-canonical reproduction and evidence are bound to the exact bundle, recipe, code and dependencies | `MANIFEST_REPLAY_SOURCE_REQUIRED`, `MANIFEST_REPLAY_SOURCE_MISMATCH`, `MANIFEST_REBUILD_CORPUS`; `target: USE_EVIDENCE_INSUFFICIENT` | Matching independently observed replay is evidence for that input / hash-only validation, evidence for another bundle, or unknown converter recipe: hold use eligibility. |
 | DB-MULTISOURCE-1 / C | Profile, single-source limitation | Strict source re-verification accepts exactly the supported single XML source; a multi-source hash ledger is not a substitute | `JLEGAL_OKF_RELATIONS_SOURCE_REQUIRED`, `JLEGAL_OKF_RELATIONS_SOURCE_UNSUPPORTED` | Accept one admitted embedded XML source. Reject ledger-only bundles even without source replay. |
 | DB-TEMPORAL-1 / T | Profile's unknown-date preservation; request with explicit date | Unknown and evidence-backed unbounded endpoints are distinct in separate use evidence; all requested temporal conditions have independently checkable support | `target: USE_TIME_UNKNOWN`, `target: USE_TIME_CONFLICT`, `target: USE_OUTSIDE_INTERVAL` | Finite supported interval contains the date / null start, conflicting versions, or expiry of evidence: no eligible result. See the decision table below. |
-| DB-RIGHTS-1 / C | Profile, rights metadata; optional caller assertion | Use v5/v3 without an assertion or v6/v3 with one. If present, require the four keys and their types, at least one non-null value, and agreement between canonical and exported values | `RIGHTS_SHAPE`, `RIGHTS_VALUES`, `RIGHTS_EMPTY`, `JLEGAL_OKF_RIGHTS_MISMATCH` | An opaque assertion may retain an unknown permission as null / change that null to true only in the export and reseal: reject the canonical/export mismatch. A URL or a caller-supplied true value is not evidence of verified permission. |
+| DB-RIGHTS-1 / C | Profile, rights metadata; optional caller assertion | Use v5/v4 without an assertion or v6/v4 with one. If present, require the four keys and their types, at least one non-null value, and agreement between canonical and exported values | `RIGHTS_SHAPE`, `RIGHTS_VALUES`, `RIGHTS_EMPTY`, `JLEGAL_OKF_RIGHTS_MISMATCH` | An opaque assertion may retain an unknown permission as null / change that null to true only in the export and reseal: reject the canonical/export mismatch. A URL or a caller-supplied true value is not evidence of verified permission. |
 | DB-PARSER-1 / T | Admission and parser policy; bounded local input | No DTD or entity declarations, external entities or external resolution; predefined XML entities and numeric character references follow the character-data rule; explicit byte/depth/element/time/memory limits; no committed partial output on failure | Existing e-Gov admission diagnostics; additional process limits remain outside ordinary admission | Small invented input within the selected bounds / one unit over a bound or external entity: reject and preserve the prior output. See the security policy for implemented limits and their scope. |
 | DB-USE-1 / T | Purpose-specific request and the four decisions above | All mandatory predicates in the use table hold; retrieval rank, model output and manually entered dates never substitute for evidence | `target: USE_EVIDENCE_INSUFFICIENT`, `target: USE_REFERENCE_UNRESOLVED`, `target: USE_VERSION_CONFLICT`, `target: USE_INCOMPLETE_SEARCH` | Complete, fresh evidence for one reviewed request may pass / truncated search or unresolved necessary reference: hold, even when bundle hashes agree. |
 | DB-ORACLE-1 / C | Fixed-case suite and measurement separation | Fixed source-authored expected values, independent checker and tamper tests; executing the producer is a separate observation | Existing checker case/relation failures; missing observation stays `not_checked` | Independently enumerate text and counts / bless regenerated golden values solely because the producer emitted them: reject the acceptance argument. |
@@ -81,7 +82,7 @@ implementation and must not be reported as an available CLI feature.
 The `C` rows originally clarified `J-LEGAL-OKF/0.2.0-draft` with
 `jori-corpus/v2`, `jori-projection/v1` / `"1"`, and the v5/v1 or
 rights-bearing v6/v2 manifest/bundle pair. The matrix above uses the
-[development tuple](jlegal-okf-profile-0.5.0-draft.md#supported-version-tuple).
+[development tuple](jlegal-okf-profile-0.6.0-draft.md#supported-version-tuple).
 DB-PROJECTION-1/2 apply independently of producer name and version.
 DB-RIGHTS-1 selects the manifest and bundle combination.
 DB-COUNTS-1 and DB-PROJECTION-2 clarify existing output formats. At design

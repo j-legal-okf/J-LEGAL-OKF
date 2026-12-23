@@ -8,7 +8,7 @@ records the schema digest. Use this XML only for regression checks.
 Because the XSD does not define a `LawId` attribute, the regression passes
 the synthetic admission ID explicitly as the reviewed adapter mapping.
 The development companion is
-[`synthetic_egov_structure_matrix.profile-0.5.0-draft.golden.json`](../examples/fixtures/synthetic_egov_structure_matrix.profile-0.5.0-draft.golden.json),
+[`synthetic_egov_structure_matrix.profile-0.6.0-draft.golden.json`](../examples/fixtures/synthetic_egov_structure_matrix.profile-0.6.0-draft.golden.json),
 test-only data under the `jlegal-synthetic-golden/v1` schema. The historical
 [0.4.0-draft golden](../examples/fixtures/synthetic_egov_structure_matrix.profile-0.4.0-draft.golden.json)
 records the same corpus, crosswalk and projection bytes as the unchanged
@@ -16,6 +16,10 @@ records the same corpus, crosswalk and projection bytes as the unchanged
 which is retained for historical reproduction. The unchanged
 [`synthetic_egov_structure_matrix.golden.json`](../examples/fixtures/synthetic_egov_structure_matrix.golden.json)
 records profile 0.2.0-draft and is retained for historical reproduction only.
+
+The [0.5.0-draft baseline](../examples/fixtures/synthetic_egov_structure_matrix.profile-0.5.0-draft.golden.json)
+retains the same node identities, counts, corpus, projection and crosswalk.
+Only the two manifest digests change in the golden for the new projection.
 
 ## Contract
 

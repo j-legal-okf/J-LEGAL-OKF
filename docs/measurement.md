@@ -121,30 +121,13 @@ byte-identical canonical reports for the same inputs, recipe and runtime.
 Source hashes alone do not lock the whole OS or prove reproducibility across
 arbitrary environments.
 
-## Optional pinned external judgment
+## External judgment unavailable for OKF v0.3
 
-```bash
-python -m jlegal_okf.assurance external --tool-root /tools/okf-conformance --tool-lock examples/conformance/external-tools.lock.json --bundle /data/bundle --out-dir /data/external
-```
-
-Prepare the external checkout and Node runtime separately; this command does
-not clone, install or fetch. The checked-in lock pins
-[`Sudhakaran88/okf-conformance`](https://github.com/Sudhakaran88/okf-conformance/tree/3e958ae965bf9673fc291859a44feb05a60a9748)
-at `3e958ae965bf9673fc291859a44feb05a60a9748` and records SHA-256 of the validator
-and companion graph source. This validator uses only Node built-ins and does
-not load the companion file at this revision. The adapter checks checkout HEAD
-and both code hashes, executes the fixed entrypoint with an argument vector,
-`--json` and a timeout, and records Node's version. Malformed JSON and
-inconsistent return codes are errors. Bundle tree hashes are compared before
-and after every invocation, including failures. No fixes are applied.
-
-The official specification is identified separately at
-[`GoogleCloudPlatform/open-knowledge-format`, commit ad30107c31c06aec8a7d5636e0d1058118604e6f](https://github.com/GoogleCloudPlatform/open-knowledge-format/tree/ad30107c31c06aec8a7d5636e0d1058118604e6f).
-This is an attribution reference, not executed code or proof that the
-third-party tool fully implements the spec. `external.json` always reports
-`official_compliance: "not-established"`, even when the tool passes. Counts
-are grouped by fixed rule IDs; raw messages and filenames are omitted to
-avoid exposing source text or paths. CI uses stubs only.
+The `external` command retains its arguments and writes `external.json` with
+`state: not_checked`, `official_compliance: not-established` and exit 1.
+The archived tool lock targets OKF v0.2. No tool or submitted code runs.
+Use the [three independent result layers](conformance-suite.md) for bounded
+local checks. A future external tool needs a new review and lock.
 
 ## Exit codes and evidence limits
 

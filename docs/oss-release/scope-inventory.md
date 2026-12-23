@@ -15,10 +15,10 @@ rows for the generic JSON, XML and XHTML adapters. Both paths support
 deterministic identifiers, hashes, manifests, crosswalk serialization,
 retrieval projections and validation diagnostics. The `jlegal` CLI supports
 saved e-Gov national-law XML conversion, explicit acquisition with `fetch`
-and OKF v0.2-shaped export and validation for verified e-Gov corpora.
+and OKF v0.3 export and validation for verified e-Gov corpora.
 Authored synthetic fixtures support offline regression tests.
 
-The [development profile](../jlegal-okf-profile-0.5.0-draft.md) keeps
+The [development profile](../jlegal-okf-profile-0.6.0-draft.md) keeps
 supplementary list boundaries and opaque form-figure references on their
 existing parent nodes. Figure acquisition and OCR remain outside scope.
 The fixed-rule `derived/relations.json` index is part of the bundle. Its

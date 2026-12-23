@@ -6,7 +6,7 @@ The catalog is trusted review material; submissions are untrusted artifacts.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timezone
 import hashlib
 import json
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -14,11 +14,12 @@ import re
 import stat
 import unicodedata
 import uuid
+from urllib.parse import quote, unquote, urlsplit
 
 import yaml
 
 
-PROFILE = "J-LEGAL-OKF/0.5.0-draft"
+PROFILE = "J-LEGAL-OKF/0.6.0-draft"
 RELATIONS_RULESET = "1-dev"
 NAMESPACE = uuid.UUID("9b7b7100-8305-5e41-b8d4-e541ce517491")
 LAYERS = ("okf_format", "profile", "jori_byte_regression")
@@ -107,55 +108,301 @@ def _tree(root: Path) -> dict[str, Path]:
     return result
 
 
+def local_target(document: str, target: str) -> str | None:
+    """Resolve URI references lexically. External targets are never opened."""
+    uri = urlsplit(target)
+    if uri.scheme or uri.netloc:
+        return None
+    path = unquote(uri.path, errors="strict")
+    if "\\" in path or "\0" in path or path.startswith("//"):
+        return None
+    if not path:
+        return document
+    # A final slash or dot segment names a directory, never a regular file.
+    directory = path.rsplit("/", 1)[-1] in ("", ".", "..")
+    parts = [] if path.startswith("/") else list(PurePosixPath(document).parent.parts)
+    for part in path.split("/"):
+        if part == "..":
+            if not parts:
+                return None
+            parts.pop()
+        elif part and part != ".":
+            parts.append(part)
+    return "/".join(parts) + ("/" if directory and parts else "")
+
+
+def _instant(value):
+    fraction = ""
+    if isinstance(value, str):
+        if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+            value = date.fromisoformat(value)
+        elif re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:[Zz]|[-+][0-9]{2}:[0-9]{2})", value):
+            digits = re.search(r"\.([0-9]+)", value)
+            fraction = digits[1].rstrip("0") if digits else ""
+            if value[-1] not in "Zz" and (int(value[-5:-3]) > 23 or int(value[-2:]) > 59):
+                raise ValueError("INVALID_OFFSET")
+            value = re.sub(r"\.[0-9]+", "", value)
+            value = datetime.fromisoformat(value.upper().replace("Z", "+00:00"))
+    elif isinstance(value, datetime):
+        fraction = f"{value.microsecond:06d}".rstrip("0")
+    if type(value) is date:
+        value = datetime.combine(value, datetime.min.time(), timezone.utc)
+    if not isinstance(value, datetime) or value.tzinfo is None:
+        raise ValueError("INVALID_TIME")
+    return value.astimezone(timezone.utc).replace(microsecond=0), fraction
+
+
+def trust_tier(front: dict) -> str:
+    """§5.3. Never promote an event with an unusable time or actor."""
+    generated = front.get("generated")
+    try:
+        boundary = _instant(generated.get("at")) if generated not in (None, "", []) else None
+    except (ValueError, AttributeError, OverflowError):
+        return "unverified"
+    events = front.get("verified")
+    result = "unverified"
+    for event in events if isinstance(events, list) else [events]:
+        if not isinstance(event, dict):
+            continue
+        actor = event.get("by")
+        if not isinstance(actor, str) or not re.fullmatch(r"[^\s:/]+[:/]\S+", actor):
+            continue
+        try:
+            at = _instant(event.get("at"))
+        except (ValueError, OverflowError):
+            continue
+        if boundary is None or at >= boundary:
+            if actor.startswith("human:"):
+                return "human-reviewed"
+            result = "machine-confirmed"
+    return result
+
+
+class _Reader(yaml.BaseLoader):
+    """Compose plain nodes without YAML 1.1 scalar inference or object loading."""
+
+    def compose_node(self, parent, index):
+        event = self.peek_event()
+        if isinstance(event, yaml.AliasEvent) or len(self.states) > 128:
+            raise ValueError("FRONTMATTER")
+        node = super().compose_node(parent, index)
+        node.explicit_tag = event.tag
+        return node
+
+
+def _decode_node(node):
+    tag = node.explicit_tag
+    if tag is not None:
+        _require(tag.startswith("tag:yaml.org,2002:"), "FRONTMATTER")
+        tag = tag.removeprefix("tag:yaml.org,2002:")
+    if isinstance(node, yaml.MappingNode):
+        _require(tag in (None, "map"), "FRONTMATTER")
+        data = {}
+        for key, item in node.value:
+            name = _decode_node(key)
+            _require(type(name) is str and name not in data, "FRONTMATTER")
+            data[name] = _decode_node(item)
+        return data
+    if isinstance(node, yaml.SequenceNode):
+        _require(tag in (None, "seq"), "FRONTMATTER")
+        return [_decode_node(item) for item in node.value]
+    _require(isinstance(node, yaml.ScalarNode), "FRONTMATTER")
+    value = node.value
+    if tag == "str" or (tag is None and node.style):
+        return value
+    if tag in (None, "null") and value in ("", "~", "null", "Null", "NULL"):
+        return None
+    if tag in (None, "bool") and value in ("true", "True", "TRUE", "false", "False", "FALSE"):
+        return value.lower() == "true"
+    if tag in (None, "int"):
+        if re.fullmatch(r"[-+]?[0-9]+", value):
+            return int(value, 10)
+        if re.fullmatch(r"0o[0-7]+|0x[0-9a-fA-F]+", value):
+            return int(value, 0)
+    if tag in (None, "float"):
+        if re.fullmatch(r"[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value):
+            return float(value)
+        if re.fullmatch(r"[-+]?\.(inf|Inf|INF)|\.(nan|NaN|NAN)", value):
+            return float(value.replace(".", ""))
+    _require(tag is None, "FRONTMATTER")
+    return value
+
+
 def _frontmatter(raw: bytes) -> tuple[dict, str]:
-    text = raw.decode("utf-8")
-    lines = text.splitlines(keepends=True)
-    _require(bool(lines) and lines[0].strip() == "---", "FRONTMATTER")
-    end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+    # Decode independently of the exporter's reader. Split only on LF and
+    # CRLF; XML character references can place other line breaks in text.
+    lines = raw.decode("utf-8").split("\n")
+    _require(lines[0] in ("---", "---\r"), "FRONTMATTER")
+    end = next((i for i in range(1, len(lines)) if lines[i] in ("---", "---\r")), None)
     _require(end is not None, "FRONTMATTER")
-    value = yaml.safe_load("".join(lines[1:end]))
-    _require(type(value) is dict, "FRONTMATTER")
-    body = "".join(lines[end + 1:])
-    # One optional empty separator line is outside the body. Preserve every
-    # later code point, including CR/CRLF and a second blank line.
-    if body.startswith("\r\n"):
-        body = body[2:]
-    elif body.startswith("\n"):
-        body = body[1:]
-    return value, body
+    node = yaml.compose("\n".join(lines[1:end]), Loader=_Reader)
+    _require(isinstance(node, yaml.MappingNode), "FRONTMATTER")
+    start = end + 1
+    if start < len(lines) - 1 and lines[start] in ("", "\r"):
+        start += 1
+    return _decode_node(node), "\n".join(lines[start:])
+
+
+_FENCE = re.compile(r" {0,3}(`{3,}(?=[^`]*\Z)|~{3,})")
+_LIST_ITEM = re.compile(r" {0,3}(?:[-*+]|([0-9]{1,9})[.)])(?:[ \t]+(\S)|[ \t]*\Z)")
+_BREAK = re.compile(r" {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})")
+_HTML_TAGS = ("address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt"
+              "|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main"
+              "|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul")
+# CommonMark HTML blocks: opening pattern, then the pattern that ends the block.
+_HTML = [(re.compile(r" {0,3}" + start, re.I), re.compile(end, re.I)) for start, end in (
+    (r"<(?:script|pre|style|textarea)(?:[ \t>]|\Z)", r"</(?:script|pre|style|textarea)>"),
+    (r"<!--", r"-->"), (r"<\?", r"\?>"), (r"<![a-z]", r">"), (r"<!\[CDATA\[", r"\]\]>"),
+    (r"</?(?:" + _HTML_TAGS + r")(?:[ \t]|/?>|\Z)", r"\A[ \t]*\Z"),
+)]
+# Any other complete tag alone on its line; this kind cannot interrupt text.
+_HTML_TAG = (re.compile(
+    r""" {0,3}<(?:/[a-z][a-z0-9-]*[ \t]*|[a-z][a-z0-9-]*(?:[ \t]+[a-z_:][\w.:-]*"""
+    r"""(?:[ \t]*=[ \t]*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*[ \t]*/?)>[ \t]*\Z""", re.I), re.compile(r"\A[ \t]*\Z"))
+
+
+def _lines(text: str) -> list[str]:
+    return re.split(r"\r\n|\n|\r", text)
+
+
+def _closes(line: str, fence: str) -> bool:
+    return re.fullmatch(r" {0,3}" + re.escape(fence) + re.escape(fence[0]) + r"*[ \t]*", line) is not None
+
+
+def _has_heading(text: str) -> bool:
+    """§8 asks for a heading above each section, at no particular level.
+
+    Track only the block boundaries that decide whether a line is a heading.
+    ``lazy`` means the line may continue a list item, quotation or HTML text,
+    where a following underline is not a heading of its own. Text indented to
+    a list item's content belongs to that item and names no section.
+    """
+    fence, html_end, paragraph, lazy, content = "", None, False, False, 0
+    empty_item = False
+    for line in _lines(text):
+        if fence:
+            if _closes(line, fence):
+                fence = ""
+            continue
+        if html_end is not None:
+            if html_end.search(line):
+                html_end = None
+            continue
+        if not line.strip(" \t"):
+            if empty_item:  # A blank line ends an item that has no text yet.
+                content = 0
+            paragraph = lazy = empty_item = False
+            continue
+        empty_item = False
+        columns = line.expandtabs(4)
+        if content and len(columns) - len(columns.lstrip(" ")) >= content:
+            paragraph, lazy = False, True
+            continue
+        content = 0
+        if re.match(r" {0,3}#{1,6}(?:[ \t]|\Z)", line):
+            return True
+        if paragraph and re.fullmatch(r" {0,3}(?:=+|-+)[ \t]*", line):
+            return True
+        opened = _FENCE.match(line)
+        if opened:
+            fence, paragraph, lazy = opened[1], False, False
+            continue
+        kinds = _HTML if paragraph or lazy else [*_HTML, _HTML_TAG]
+        block = next(((start, end) for start, end in kinds if start.match(line)), None)
+        if block:
+            paragraph = lazy = False
+            # A one-line block ends where it starts; the opening is not its end.
+            rest = line[block[0].match(line).end():]
+            html_end = None if block[1].search(rest) and rest else block[1]
+            continue
+        if _BREAK.fullmatch(line):
+            paragraph = lazy = False
+            continue
+        item = _LIST_ITEM.match(line)
+        if item and not (paragraph and (item[2] is None or item[1] not in (None, "1"))):
+            paragraph, lazy, empty_item = False, item[2] is not None, item[2] is None
+            marker = re.match(r" *[^ ]+", columns).end()
+            text_at = len(columns) - len(columns[marker:].lstrip(" "))
+            # Five or more spaces start indented code one space after the marker.
+            content = marker + 1 if empty_item or text_at > marker + 4 else text_at
+        elif re.match(r" {0,3}>", line):
+            paragraph, lazy = False, True
+        elif not paragraph and not lazy:
+            paragraph = re.match(r" {0,3}[^ \t]", line) is not None
+    return False
+
+
+# Balanced or escaped brackets only: an unmatched "]" ends a CommonMark label.
+_PLAIN = r"(?:[^\\\[\]`<]|\\.)"
+_LABEL = rf"(?:{_PLAIN}|\[(?:{_PLAIN}|\[{_PLAIN}*\])*\])*"
+_ENTRY = re.compile(rf"[-*+] {{1,4}}\[{_LABEL}\]\(([^()<>&\\\s]+)\)(.*)")
+_REFERENCE = re.compile(r"\]\(|\]\[|\]:")
+_ESCAPE = re.compile(r"\\.")
+# An autolink, an HTML tag, a comment or another construct that "<" can open.
+_MARKUP = re.compile(r"<[a-z/!?]", re.I)
+
+
+def _listed_targets(listing: str) -> set | None:
+    """Destinations of ``- [label](target)`` entries, or None if unreadable.
+
+    This is a bounded grammar, not a Markdown parser. Outside fenced code,
+    each inline link, reference link and definition must be such an entry,
+    and no autolink or HTML may appear, even in a description.
+    Anything else that could be a link makes the listing unreadable instead
+    of being skipped, so no destination escapes the check.
+    """
+    targets, fence = set(), ""
+    for line in _lines(listing):
+        if fence:
+            if _closes(line, fence):
+                fence = ""
+            continue
+        opened = _FENCE.match(line)
+        if opened:
+            if line[0] == " ":  # It may belong to a list item that ends first.
+                return None
+            fence = opened[1]
+            continue
+        entry = _ENTRY.fullmatch(line)
+        rest = line
+        if entry:
+            label = line[:entry.start(1) - 2]
+            if _REFERENCE.search(_ESCAPE.sub("x", label)):
+                return None
+            targets.add(local_target("index.md", entry[1]))
+            rest = entry[2]
+        if _REFERENCE.search(rest) or re.match(r" {0,3}<", line) or _MARKUP.search(_ESCAPE.sub("x", rest)):
+            return None
+    return targets
 
 
 def check_okf_format(bundle: Path) -> list[str]:
-    """Check the fixed specification's §11 floor, not optional-family policy.
-
-    No index, optional metadata, known type, or working link is required.
-    Reserved-file checks cover frontmatter placement and date headings;
-    editorial quality and prose meaning are outside this mechanical check.
-    """
-    errors = []
+    """§11 structural checks, within the suite's safe input limits."""
+    errors = set()
     for name, path in sorted(_tree(bundle).items()):
-        if not name.endswith(".md"):
+        if not name.endswith(".md") or any(part.startswith(".") for part in name.split("/")):
             continue
         try:
-            raw = _bytes(path)
-            text = raw.decode("utf-8")
+            text = _bytes(path).decode("utf-8")
+            has_header = text.startswith(("---\n", "---\r\n")) or text == "---"
+            value, body = _frontmatter(text.encode("utf-8")) if has_header else ({}, text)
             if path.name == "index.md":
-                if text.startswith("---"):
-                    value, _ = _frontmatter(raw)
-                    _require(name == "index.md" and set(value) == {"okf_version"}, "OKF_INDEX")
+                _require(not has_header or name == "index.md", "OKF_INDEX")
+                _require(_has_heading(body), "OKF_INDEX")
             elif path.name == "log.md":
-                _require(not text.startswith("---"), "OKF_LOG")
-                for line in text.splitlines():
+                _require(not has_header, "OKF_LOG")
+                previous = date.max
+                for line in body.splitlines():
                     if line.startswith("## "):
-                        value = line[3:].strip()
-                        _require(re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) is not None, "OKF_LOG_DATE")
-                        _require(date.fromisoformat(value).isoformat() == value, "OKF_LOG_DATE")
-            else:
-                value, _ = _frontmatter(raw)
-                _require(isinstance(value.get("type"), str) and bool(value["type"].strip()), "OKF_TYPE")
-        except (ValueError, UnicodeError, yaml.YAMLError):
-            errors.append("OKF_DOCUMENT")
-    return sorted(set(errors))
+                        label = line[3:].strip()
+                        current = date.fromisoformat(label)
+                        _require(current.isoformat() == label and current <= previous, "OKF_LOG_DATE")
+                        previous = current
+            elif value.get("type") not in (None, "", []):
+                _require(isinstance(value["type"], str), "OKF_TYPE")
+        except (ValueError, OverflowError, RecursionError, yaml.YAMLError):
+            errors.add("OKF_DOCUMENT")
+    return sorted(errors)
 
 
 def _records(path: Path) -> list[dict]:
@@ -460,7 +707,7 @@ def _profile(bundle: Path, expected: dict, case: dict) -> tuple[list[str], dict[
         check(manifest.get(stem + "_sha256") == actual, "CANONICAL_DIGEST")
 
     bm = _json(files["manifest.json"])
-    check(bm.get("profile") == PROFILE and bm.get("schema") == "jlegal-okf-bundle/v3" and "rights" not in bm, "BUNDLE_SCHEMA")
+    check(bm.get("profile") == PROFILE and bm.get("schema") == "jlegal-okf-bundle/v4" and "rights" not in bm, "BUNDLE_SCHEMA")
     entries = bm.get("files", [])
     check(len({v["path"] for v in entries}) == len(entries) and {v["path"] for v in entries} == set(files) - {"manifest.json"}, "BUNDLE_FILE_SET")
     for entry in entries:
@@ -469,25 +716,81 @@ def _profile(bundle: Path, expected: dict, case: dict) -> tuple[list[str], dict[
         path = _relative(bundle, entry["path"])
         check(entry["sha256"] == _sha(_bytes(path)), "BUNDLE_SOURCE_DIGEST" if entry["path"] == "references/source.xml" else "BUNDLE_DIGEST")
     check(bm.get("canonical_corpus_sha256") == corpus_hash and bm.get("canonical_manifest_sha256") == _sha(_bytes(files["canonical/manifest.json"])), "BUNDLE_CANONICAL_DIGEST")
+    pages = {"source/" + node["version_id"] + ".md" for node in nodes}
+    check(set(files) - {"derived/relations.json"} == required | pages | {"index.md", "derived/knowledge.md"},
+          "PROFILE_FILES")
+    index, listing = _frontmatter(_bytes(files["index.md"]))
+    check(index == {
+        "okf_version": "0.3",
+        "title": "J-LEGAL-OKF Legal Knowledge Bundle",
+        "description": "A source-preserving Japanese national-law bundle for provision lookup and source verification.",
+    }, "INDEX_METADATA")
+    # Headings, labels and descriptions belong to the producer. Only the
+    # entries' destinations are fixed, and they must stay inside the bundle.
+    targets = pages | {"derived/knowledge.md", "derived/relations.json", "references/source.xml", "manifest.json"}
+    destinations = _listed_targets(listing)
+    check(destinations is not None and targets <= destinations <= set(files) | targets, "INDEX_LINKS")
     concepts = {}
     derived = []
     for name, path in files.items():
         if not name.endswith(".md") or path.name in {"index.md", "log.md"}:
             continue
         front, body = _frontmatter(_bytes(path))
-        extension = front.get("jlegal", {})
+        extension = front.get("x-jlegal-metadata", {})
+        generated = front.get("generated")
+        check(type(generated) is dict and set(generated) == {"by", "at"}
+              and generated["at"] == case["converted_at"] and isinstance(generated["by"], str)
+              and re.fullmatch(r"[^\s:/]+/\S+", generated["by"]) is not None, "CONCEPT_METADATA")
+        check(set(front) == {"type", "title", "description", "resource", "sources", "generated",
+                             "verified", "status", "x-jlegal-metadata"}
+              and isinstance(front.get("type"), str) and bool(front["type"].strip())
+              and front.get("verified") == [] and trust_tier(front) == "unverified"
+              and front.get("status") == "draft", "CONCEPT_METADATA")
+        check(front.get("sources") == [
+            {"id": "canonical-corpus", "resource": "/canonical/corpus.jsonl", "title": "Canonical JORI corpus"},
+            {"id": "official-source", "resource": "/references/source.xml", "title": "Immutable source XML reference"},
+        ] and all(local_target(name, ref["resource"]) in files for ref in front["sources"]), "CONCEPT_SOURCES")
+        check(extension.get("profile") == PROFILE and extension.get("converted_at") == case["converted_at"]
+              and extension.get("conversion") == conversion and extension.get("acquisition") == acquisition,
+              "CONCEPT_PROVENANCE")
+        common = {"profile", "layer", "acquisition", "conversion", "converted_at"}
         if extension.get("layer") == "source":
+            check(set(extension) == common | {"law_id", "node_id", "version_id", "parent_id", "kind",
+                  "locator", "ordinal", "branch", "content_sha256", "source", "temporal", "attributes"},
+                  "CONCEPT_FIELDS")
+            check(name == "source/" + extension["version_id"] + ".md", "CONCEPT_PATH")
             key = extension["node_id"]
             check(key not in concepts, "CONCEPT_DUPLICATE")
-            concepts[key] = (extension, body)
+            concepts[key] = (extension, body, front)
         elif extension.get("layer") == "derived":
+            check(name == "derived/knowledge.md", "CONCEPT_PATH")
+            check(set(extension) == common | {"source_version_ids", "content_policy"}, "CONCEPT_FIELDS")
+            check(body == "# Boundary\n\nThis bundle contains no model-generated legal interpretation, "
+                  "summary, or advice.\n\nThe relations index `derived/relations.json` lists definitions and "
+                  "references found by fixed extraction rules in the embedded source XML. Each record names "
+                  "canonical nodes and a position in the source XML. It is not legal interpretation.\n",
+                  "DERIVED_BOUNDARY")
+            check(front.get("type") == "AI-derived Legal Knowledge"
+                  and front.get("resource") == "jlegal://derived/" + quote(law_id, safe="")
+                  and front.get("title") == "Derived legal knowledge boundary"
+                  and front.get("description") == "No AI-derived legal knowledge is included in this source-preserving export.",
+                  "CONCEPT_FIELDS")
             derived.append(extension)
     check(set(concepts) == {n["node_id"] for n in nodes}, "CONCEPT_SET")
     for node in nodes:
         if node["node_id"] not in concepts:
             continue
-        ext, body = concepts[node["node_id"]]
-        check(all(ext.get(k) == node[k] for k in ("law_id", "node_id", "version_id", "parent_id", "kind", "locator", "ordinal", "branch", "source", "temporal", "attributes")), "CONCEPT_FIELDS")
+        ext, body, front = concepts[node["node_id"]]
+        kind = node["kind"]
+        page_type = ("Japanese Legal Document" if kind == "law" else "Japanese Legal Appendix"
+                     if kind in {"appendix", "table", "row", "cell"} else "Japanese Legal Provision")
+        key = quote(node["source"]["source_key"] or node["law_id"], safe="")
+        check(front.get("type") == page_type
+              and front.get("resource") == f"jlegal://law/{key}/{node['node_id']}"
+              and front.get("title") == (node["heading"] or node["label"] or f"{kind}: {node['locator']}")
+              and front.get("description") == f"Source-preserving {kind} from Japanese legal XML.",
+              "CONCEPT_FIELDS")
+        check(all(k in ext and _canonical(ext[k]) == _canonical(node[k]) for k in ("law_id", "node_id", "version_id", "parent_id", "kind", "locator", "ordinal", "branch", "source", "temporal", "attributes")), "CONCEPT_FIELDS")
         check(ext.get("content_sha256") == _sha(node["text"].encode()), "CONCEPT_TEXT")
         check(_source_payload_matches(body, node), "SOURCE_DISPLAY_CONTRACT")
         check(ext.get("conversion") == conversion and ext.get("converted_at") == case["converted_at"] and ext.get("acquisition") == acquisition and ext.get("profile") == PROFILE, "CONCEPT_PROVENANCE")
@@ -579,7 +882,7 @@ def check_submission(catalog: Path, submission: Path, out_dir: Path) -> dict:
                         for name, digest in case["jori_sha256"].items():
                             if _sha(_bytes(_relative(bundle, name))) != digest:
                                 byte_errors.append("JORI_BYTES")
-            except (ValueError, UnicodeError, yaml.YAMLError, KeyError, TypeError, AttributeError, OSError):
+            except (ValueError, OverflowError, RecursionError, yaml.YAMLError, KeyError, TypeError, AttributeError, OSError):
                 errors.append("ARTIFACT_INVALID")
         rows.append({"id": key, "layers": {"okf_format": {"status": "fail" if okf_errors else ("pass" if okf_checked else "not_checked"), "codes": okf_errors}, "profile": {"status": "fail" if errors else "pass", "codes": sorted(set(errors))}, "jori_byte_regression": {"status": "fail" if byte_errors else ("pass" if byte_checked else "not_checked"), "codes": sorted(set(byte_errors))}}})
     relations = []

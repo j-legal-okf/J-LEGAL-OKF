@@ -14,7 +14,27 @@ neither SemVer nor PEP 440 governs.
 
 ## [Unreleased]
 
-This development checkout uses profile 0.5.0-draft. Entries for earlier
+This development checkout uses profile 0.6.0-draft.
+
+### Changed for OKF v0.3
+
+- [Profile 0.6](docs/jlegal-okf-profile-0.6.0-draft.md) requires bundle v4,
+  root metadata, conversion-bound generation times and `x-jlegal-metadata`.
+  Rebuild from XML. The old external tool is disabled. Independent checks
+  distinguish general format from strict legal artifacts.
+- The conformance suite checks concept metadata and index links. It accepts
+  another exporter's name and index wording.
+- `validate-okf` refuses links and special files in the bundle before reading
+  any file. The bundle path itself must not be a link. Links in parent
+  directories remain allowed.
+- `export-okf` refuses an output name that is a dangling link. It used to
+  create the bundle at the link's target. It also refuses a path with `..`
+  whose parent does not exist, because the result could not be opened there.
+- Index labels escape a backslash, square bracket, backtick, `<` or `&` in a
+  heading and write a line break as `&#10;` or `&#13;`. A law title with `]` or
+  a blank line used to break its link. Other index entries keep their bytes.
+
+Entries for earlier
 transitions retain their original scope. The historical profiles, catalogs
 and goldens remain available for reproduction with their pinned verifiers.
 

@@ -143,7 +143,7 @@ current `DIAGNOSTIC_LAYERS` table. Pending targets are not implemented CLI promi
 
 These are reader/manifest/bundle/checker diagnostics, not new entries in
 `DIAGNOSTIC_LAYERS`. The supported tuple is in the
-[0.5.0-draft profile](jlegal-okf-profile-0.5.0-draft.md#supported-version-tuple).
+[0.6.0-draft profile](jlegal-okf-profile-0.6.0-draft.md#supported-version-tuple).
 
 | Gate | Diagnostics and meaning |
 | --- | --- |

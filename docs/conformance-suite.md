@@ -5,7 +5,7 @@ producer model, adapter, pipeline, or bundle validator and runs no submitted
 program. The reviewed catalog is
 [`examples/conformance/cases.json`](../examples/conformance/cases.json), with
 normative anchors, levels, methods and case links in
-[`requirements-profile-0.5.0-draft.json`](../examples/conformance/requirements-profile-0.5.0-draft.json).
+[`requirements-profile-0.6.0-draft.json`](../examples/conformance/requirements-profile-0.6.0-draft.json).
 
 Passing means that these fixed artifacts meet the listed checks. It does not
 prove arbitrary-input conformance, attest which implementation produced them,
@@ -18,18 +18,43 @@ recorded measurement workflow.
 
 | Layer | What is checked | What a pass means |
 | --- | --- | --- |
-| `okf_format` | UTF-8 concepts, YAML frontmatter and nonempty string `type`; reserved index frontmatter placement and log date headings | Mechanical checks of the fixed official specification's format floor; no editorial or prose interpretation |
-| `profile` | Fixed source bytes and explicit law key; every expected node, text, own XML attribute, parent, ordinal, branch, temporal field and UUID; projections, source concepts, build/source digests, the relations index's form and node binding, and cross-case relations | The listed fixed-case profile invariants hold |
-| `jori_byte_regression` | Optional fixed reference hashes for all six normal cases under profile 0.5.0-draft | Exact compatibility with that JORI recipe; never required for another producer's common result |
+| `okf_format` | UTF-8 Markdown, YAML 1.2 mappings, non-concepts skipped; reserved index frontmatter placement, an index heading at any level, and log date headings | Mechanical checks of the fixed official specification's format floor; no editorial or prose interpretation |
+| `profile` | Fixed source bytes and explicit law key; every expected node, text, own XML attribute, parent, ordinal, branch, temporal field and UUID; projections, source concepts and their metadata, index links, build/source digests, the relations index's form and node binding, and cross-case relations | The listed fixed-case profile invariants hold |
+| `jori_byte_regression` | Optional fixed reference hashes for all six normal cases under profile 0.6.0-draft | Exact compatibility with that JORI recipe; never required for another producer's common result |
 
-The official source is [OKF v0.2 at commit
-`ad30107c31c06aec8a7d5636e0d1058118604e6f`](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/ad30107c31c06aec8a7d5636e0d1058118604e6f/SPEC.md#11-conformance).
-The checker accepts unknown types and extension keys, absent optional metadata,
+The official source is [OKF v0.3 at commit
+`527e81aff55992be21507e97004286789126f88c`](https://github.com/open-knowledge-format/open-knowledge-format/blob/527e81aff55992be21507e97004286789126f88c/SPEC.md#11-conformance).
+The [format layer](okf-v0.3-mapping.md) accepts unknown types and extension keys, absent optional metadata,
 bare `verified` mappings, missing indexes and broken links. It does not impose
 JORI's generator name or title strings on this format layer. Optional metadata
 recommendations, attested-computation execution, human review and legal meaning
 are outside its claim. The specification digest is recorded in the requirements
 catalog; the runner uses the reviewed local catalog and does not fetch it.
+
+## Index entries
+
+`INDEX_LINKS` requires an entry for every source page, the boundary page, the
+relations index, the XML and the manifest. Every entry must name a regular
+file in the bundle. A target that leaves the bundle, is absent, is external or
+ends in a slash fails.
+
+An entry starts in the first column: `-`, `*` or `+`, one to four spaces, then
+`[label](target)`. Any text may follow, with or without a space. Brackets in a
+label must be balanced, up to two levels, or escaped. A label has no code span
+or HTML. A target has no title, angle brackets, parentheses, backslash or
+character reference.
+
+Outside fenced code, no other link may appear. An inline link elsewhere, a
+reference link, a link definition, an autolink, HTML and an indented fence each
+fail the check, because skipping them would hide a target. This includes the
+text after an entry: an unescaped `<` before a letter, `/`, `!` or `?` fails,
+even in a code span. A bare URL is text. This is a condition of the legal
+profile. The `okf_format` layer still accepts broken links.
+
+That layer needs one heading in each index: levels 1 to 6, or underlined text.
+Headings in code, HTML or a list item do not count. The layer tracks block
+boundaries without being a complete Markdown parser. It can miss underlined text
+that directly follows a list item; a blank line or a `#` heading avoids this.
 
 ## Cases and immutable expectations
 
@@ -63,14 +88,18 @@ Exact per-node values in `expected/*.json` are source-authored test material;
 tests never generate or update them through a converter. UUID formulas are
 reimplemented with standard-library hashing, normalization and UUID primitives.
 Conversion metadata can name another implementation, but must remain internally
-consistent with its manifest and source concepts. Build provenance is recomputed
+consistent with its manifest and source concepts. `generated.by` can name any
+exporter as `<producer>/<version>`; other forms fail `CONCEPT_METADATA`.
+The index may use its own headings, labels and descriptions within the
+[entry grammar](#index-entries). The [field mapping](okf-v0.3-mapping.md) lists the values
+that stay fixed. Build provenance is recomputed
 from the submitted recipe and declared inputs, not forced to a JORI digest.
 All catalog recipes assert no rights area, so their wire contracts are
-`jori-manifest/v5`, `jlegal-okf-bundle/v3` without a `rights` key, and
+`jori-manifest/v5`, `jlegal-okf-bundle/v4` without a `rights` key, and
 `jori-projection/v1`. Rights-bearing v6 cases require a separately reviewed
 recipe; changing only a schema name cannot pass these no-rights cases.
 
-The development [0.5.0-draft profile](jlegal-okf-profile-0.5.0-draft.md) requires
+The development [0.6.0-draft profile](jlegal-okf-profile-0.6.0-draft.md) requires
 `jori-corpus/v4` and e-Gov adapter version string `"3"`. `NODE_SCHEMA` and
 `ADAPTER_METADATA` reject old, unknown or malformed values; non-string adapter
 versions additionally fail `MANIFEST_TYPES`. Converter name/version remain
@@ -197,7 +226,7 @@ The implemented `DB-TEXT-1` and `DB-DISPLAY-1` checks use the independent
 Execution attestation, additional parser limits and use eligibility remain
 pending; fixed artifact checks do not imply any of those capabilities.
 
-`requirements-profile-0.5.0-draft.json` records the count, projection,
+`requirements-profile-0.6.0-draft.json` records the count, projection,
 text, display and reserved attribute requirements in its
 `requirements` array. Its separate `contract_design` link remains non-executable
 metadata. A design reference adds no executed test or guarantee.

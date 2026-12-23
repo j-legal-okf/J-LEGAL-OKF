@@ -31,7 +31,7 @@ CATALOG = json.loads((ROOT / "examples/conformance/cases.json").read_bytes())
 MATRIX = CATALOG["cases"][0]
 SOURCE = ROOT / "examples/conformance" / MATRIX["source"]
 ORACLE = json.loads((ROOT / "examples/conformance/text-display-oracle.json").read_bytes())
-CONVERSION = {"name": "JORI Engine", "version": "0.3.0-draft", "profile": "J-LEGAL-OKF/0.5.0-draft"}
+CONVERSION = {"name": "JORI Engine", "version": "0.3.0-draft", "profile": "J-LEGAL-OKF/0.6.0-draft"}
 
 
 def _json_bytes(value):
@@ -158,7 +158,7 @@ def test_coordinated_tuple_source_structure_and_fixed_expected(matrix_bundle):
     assert manifest["adapter_version"] == "3"
     assert {n["schema"] for n in by_locator.values()} == {"jori-corpus/v4"}
     assert admit_egov_xml(SOURCE, law_id=MATRIX["official_law_id"]).report(accepted=True, receipt_verified=False)["profile"] == CONVERSION["profile"]
-    assert EXPORTER == "jlegal-okf-exporter/0.4.0-draft"
+    assert EXPORTER == "jlegal-okf-exporter/0.5.0-draft"
     assert (bundle / "references/source.xml").read_bytes() == SOURCE.read_bytes()
     assert validate_okf(bundle, verify_source=True)["source_reverified"]
     # Exact independently authored hierarchy/locators/attributes, not just text.
@@ -205,7 +205,9 @@ def test_law_title_newlines_survive_index_and_resealed_changes_fail(tmp_path, en
     export_okf(corpus / "corpus.jsonl", corpus / "manifest.json", bundle, source=source)
     assert (bundle / "references/source.xml").read_bytes() == raw
     index = (bundle / "index.md").read_bytes()
-    assert ("A" + characters + "B").encode("utf-8") in index
+    # References keep each line break without splitting the entry's one line.
+    written = "".join(f"&#{ord(c)};" for c in characters).encode()
+    assert index.count(b"- [A" + written + b"B") == 1 and b"\r" not in index
     concept = bundle / "source" / (law.version_id + ".md")
     assert _parse_concept(concept)[1] == _source_body(law)
     assert _source_payload_matches(_frontmatter(concept.read_bytes())[1], law.to_dict())
@@ -213,7 +215,7 @@ def test_law_title_newlines_survive_index_and_resealed_changes_fail(tmp_path, en
 
     changed = tmp_path / "changed-bundle"
     shutil.copytree(bundle, changed)
-    normalized = index.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    normalized = index.replace(written, b"&#10;")
     assert normalized != index
     (changed / "index.md").write_bytes(normalized)
     _reseal(changed)
@@ -294,13 +296,13 @@ def test_resealed_display_failures_are_distinct_from_content_hash(matrix_bundle,
     path = sorted((bundle / "source").glob("*.md"))[0]
     front, body = _frontmatter(path.read_bytes())
     if mutation == "hash":
-        front["jlegal"]["content_sha256"] = "0" * 64
+        front["x-jlegal-metadata"]["content_sha256"] = "0" * 64
     elif mutation == "prefix":
         body = "Commentary.\n" + body
     elif mutation == "suffix":
         body += "Commentary.\n"
     elif mutation == "markerless":
-        version = front["jlegal"]["version_id"]
+        version = front["x-jlegal-metadata"]["version_id"]
         body = body.replace("<!-- jlegal-source:" + version + ":begin -->", "").replace("<!-- jlegal-source:" + version + ":end -->", "")
     elif mutation == "title":
         body = "# Wrong title" + body[body.index("\n"):]

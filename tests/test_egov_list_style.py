@@ -161,7 +161,7 @@ def test_repeated_source_projection_concepts_and_relations(tmp_path, rights, sch
             assert "attributes" not in row.to_dict()
             concept = bundle / "source" / (row.version_id + ".md")
             front, body = _frontmatter(concept.read_bytes())
-            assert front["jlegal"]["attributes"] == dict(node.attributes)
+            assert front["x-jlegal-metadata"]["attributes"] == dict(node.attributes)
             assert _source_payload_matches(body, node.to_dict())
             for src in ("../sky.svg", "図?x=1&y=2", "雪.svg"):
                 assert src not in body and src.encode() not in artifacts.projection_bytes
@@ -215,7 +215,7 @@ def test_unicode_separators_survive_jsonl_and_full_replay(tmp_path, separator, f
     assert validate_okf(bundle, verify_source=True)["source_reverified"]
     appendix = _owner(artifacts.nodes, FIGURES)
     front, _ = _frontmatter((bundle / "source" / (appendix.version_id + ".md")).read_bytes())
-    assert front["jlegal"]["attributes"] == dict(appendix.attributes)
+    assert front["x-jlegal-metadata"]["attributes"] == dict(appendix.attributes)
 
 
 @pytest.mark.parametrize("name", ["corpus.jsonl", "projection.jsonl"])

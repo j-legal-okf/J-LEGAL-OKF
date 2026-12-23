@@ -361,7 +361,7 @@ def built(tmp_path_factory):
     import jlegal_okf.pipeline
     import jlegal_okf.legal_okf
     with pytest.MonkeyPatch.context() as patch:
-        conversion = {"name": "Synthetic independent producer", "version": "test-1", "profile": "J-LEGAL-OKF/0.5.0-draft"}
+        conversion = {"name": "Synthetic independent producer", "version": "test-1", "profile": "J-LEGAL-OKF/0.6.0-draft"}
         patch.setattr(jlegal_okf.pipeline, "JLEGAL_CONVERTER", conversion)
         patch.setattr(jlegal_okf.legal_okf, "JLEGAL_CONVERTER", conversion)
         root = _build_submission(tmp_path_factory.mktemp("conformance-submission"))
@@ -791,7 +791,7 @@ def test_format_floor_accepts_optional_and_unknown_fields(tmp_path):
     (tmp_path / "concept.md").write_text("---\ntype: Unknown Synthetic Type\nextra: retained\nverified: {by: 'process:demo', at: '2026-08-09T00:00:00Z'}\n---\n[unwritten](missing.md)\n")
     assert check_okf_format(tmp_path) == []
     (tmp_path / "concept.md").write_text("---\ntype: ''\n---\n")
-    assert check_okf_format(tmp_path) == ["OKF_DOCUMENT"]
+    assert check_okf_format(tmp_path) == []  # Empty type is a non-concept in v0.3.
 
 
 @pytest.mark.parametrize("name,content", [("nested/index.md", "---\nokf_version: '0.2'\n---\n"), ("log.md", "# History\n## 2026-99-88\n"), ("index.md", "---\ntype: fake\n---\n")])
