@@ -5,13 +5,24 @@ source-preserving Japanese national-law knowledge bundles. Its Python package
 is `jlegal_okf`, its CLI is `jlegal`, and its reference implementation is
 `JORI Engine`.
 
+We are testing how well OKF preserves Japanese legal sources as the
+specification evolves. We expect broader use for searching and sharing
+legislation to become practical once the format settles and we have verified
+compatibility across versions.
+
 ## 日本語概要
 
 J-LEGAL-OKFは、日本の国法令を対象に、原典を保持しながら再現可能な知識バンドルを作るためのドラフト公開プロファイルと参照コアです。非公式のプロジェクトであり、e-Gov等の公的承認を示すものではなく、法的助言・法令解釈・正確性の保証を提供しません。
 
+### 研究段階と今後の見通し
+
+Open Knowledge Format（OKF）は、[v0.3の仕様](https://github.com/open-knowledge-format/open-knowledge-format/blob/527e81aff55992be21507e97004286789126f88c/SPEC.md)が公開され、改訂が続いています。このため、本プロジェクトも現在は研究・検証段階にあります。今後、OKFの仕様がある程度安定し、バージョン間の互換性について検証が進めば、法令情報の検索や共有に本格的に活用できるようになると考えています。
+
 ## 採用している規範とデータ形式
 
-この開発版の規範プロファイル（0.5.0-draft）はe-Govの法令標準XMLを入力とし、正準形式に`jori-corpus/v4`、取得・変換証跡に`jori-manifest/v5`（権利情報の明示時はv6）を使います。出力は公式Open Knowledge Format v0.2に形を合わせたバンドルです。附則の一部の箇条書きは項に文の範囲を、様式の図は付録に位置と参照値を記録します。図の取得やOCRは行いません。バンドルには、固定の規則で原典から抽出した定義語と条文参照の索引（`derived/relations.json`）が入ります。抽出規則はまだ開発中で、索引は暫定です。同仕様への適合性試験は行っていません。原典忠実性、構造保持、出典追跡可能性、決定論的変換、derived knowledgeの分離を優先し、未レビューの構造を推測・平坦化しないfail-closedの方針です。詳細は[規範プロファイル](docs/jlegal-okf-profile-0.5.0-draft.md)を参照してください。既知の制限とfail-closed挙動の一覧は[`docs/known-limitations.md`](docs/known-limitations.md)にまとめています。
+[オフラインの実行例](#offline-synthetic-example)で、合成XMLからバンドルを作成し、原典と照合できます。v0.2のバンドルを移行する場合は、元のXMLと変換条件を使って再コンパイルし、新しいディレクトリに出力してください。
+
+この開発版の規範プロファイル（0.6.0-draft）はe-Govの法令標準XMLを入力とし、正準形式に`jori-corpus/v4`、取得・変換証跡に`jori-manifest/v5`（権利情報の明示時はv6）を使います。法令バンドルはOpen Knowledge Format v0.3に対応し、出典と生成時刻を記録します。附則の一部の箇条書きは項に文の範囲を、様式の図は付録に位置と参照値を記録します。図の取得やOCRは行いません。バンドルには、固定の規則で原典から抽出した定義語と条文参照の索引（`derived/relations.json`）が入ります。抽出規則はまだ開発中で、索引は暫定です。合成入力の形式と法令固有の要件を別々に検査します。公式認証や法的な正しさを保証するものではありません。原典忠実性、構造保持、出典追跡可能性、決定論的変換、derived knowledgeの分離を優先し、未レビューの構造を推測・平坦化しないfail-closedの方針です。詳細は[規範プロファイル](docs/jlegal-okf-profile-0.6.0-draft.md)を参照してください。既知の制限とfail-closed挙動の一覧は[`docs/known-limitations.md`](docs/known-limitations.md)にまとめています。
 
 ## Akoma Ntosoとの関係
 
@@ -28,18 +39,30 @@ research repositories consume this core as a dependency; they do not carry
 the authoritative public-core implementation forward.
 
 The normative preservation policy is in
-[the 0.5.0-draft profile](docs/jlegal-okf-profile-0.5.0-draft.md) and the
+[the 0.6.0-draft profile](docs/jlegal-okf-profile-0.6.0-draft.md) and the
 earlier sections it incorporates. In brief,
 source fidelity, structural preservation, source traceability, deterministic
 conversion, and separation of derived knowledge take precedence over generated
 readability. v0.1 accepts only e-Gov national-law XML; it keeps source,
 canonical, and derived concerns separate and fails closed rather than guessing
-or flattening unsupported structure. Current UUID identifiers, stable
-diagnostics, and the OKF v0.2-shaped export projection are retained; the
+or flattening unsupported structure. This version retains UUIDs and diagnostics and exports OKF v0.3; the
 profile does not adopt example IDs, diagnostics, or bundle layouts from
 external review material.
 
-In this development checkout, profile 0.5.0-draft preserves list boundaries
+## Creating an OKF v0.3 bundle
+
+Start with the [offline synthetic example](#offline-synthetic-example).
+Run `jlegal --version` and check for profile `J-LEGAL-OKF/0.6.0-draft`.
+After export, open `bundle/index.md` to browse the source pages and run
+`jlegal validate-okf "$work_dir/bundle" --verify-source` to check the
+embedded XML against the canonical records.
+
+To migrate a v0.2 bundle, recompile its original XML with the same acquisition
+receipt (if available), mapping, corpus ID, conversion time and rights settings.
+Export to a new directory. Keep the old bundle and its matching verifier for
+historical checks. See the [migration instructions](docs/jlegal-okf-profile-0.6.0-draft.md#migration).
+
+Profile 0.6.0-draft preserves list boundaries
 in `Paragraph` attributes and figure references in `AppdxStyle` attributes.
 See the [offline example](#offline-list-and-figure-example) for the exact
 recipe and the source verification step.
@@ -52,15 +75,13 @@ still provisional (ruleset `1-dev`), and the index is not legal interpretation;
 see [known limitations](docs/known-limitations.md#6-relations-index).
 [`examples/external_citations/`](examples/external_citations/README.md) shows
 how an application can link citations of other laws to bundles it holds.
-The complete source-display grammar from 0.3.0-draft still applies. Old bundles require their historical verifier for
-reproduction and recompilation from original XML for new acceptance; schema
-strings are not an in-place migration. The coordinated tuple is in
-[the active profile](docs/jlegal-okf-profile-0.5.0-draft.md#supported-version-tuple).
+The complete source-display grammar from 0.3.0-draft still applies. The coordinated tuple is in
+[the active profile](docs/jlegal-okf-profile-0.6.0-draft.md#supported-version-tuple).
 
 This initial slice includes canonical corpus IDs and hashes, deterministic
 compilation/manifest/projection processing, validation diagnostics, generic
 JSON/XML/XHTML adapters, saved e-Gov XML conversion, an explicit e-Gov fetch
-helper, and OKF v0.2-shaped export/validation. It is not a complete release.
+helper, and OKF v0.3 export/validation. It is not a complete release.
 Its v0.1 public scope excludes LLM execution and audition, municipal
 ordinances, OCR, case law, and legal interpretation.
 Generic adapters are implementation utilities; they do not expand the v0.1
@@ -91,17 +112,16 @@ For local development, run `python -m pip install -e '.[dev]'`, then
 - [`CHANGELOG.md`](CHANGELOG.md) — notable changes, Keep a Changelog format.
 - [`docs/licensing-and-attribution.md`](docs/licensing-and-attribution.md) —
   license, dependency licenses, and fixture provenance.
-- [`docs/jlegal-okf-profile-0.5.0-draft.md`](docs/jlegal-okf-profile-0.5.0-draft.md)
+- [`docs/jlegal-okf-profile-0.6.0-draft.md`](docs/jlegal-okf-profile-0.6.0-draft.md)
   — the development profile for lists, figure references and source replay.
 - [`docs/known-limitations.md`](docs/known-limitations.md) — consolidated
   known limitations and fail-closed behavior.
-- [`docs/okf-v0.2-mapping.md`](docs/okf-v0.2-mapping.md) — OKF v0.2 standard
-  key and `jlegal` extension key mapping, and the trust boundary between them.
+- [`docs/okf-v0.3-mapping.md`](docs/okf-v0.3-mapping.md) — OKF v0.3 standard
+  key and `x-jlegal-metadata` extension key mapping, and the trust boundary between them.
 - [`docs/validator-layers.md`](docs/validator-layers.md) — the validator's
   four layers mapped to every diagnostic code.
 - [`docs/measurement.md`](docs/measurement.md) — offline inventory, all-input
-  measurement denominators, complete artifact repetition and opt-in pinned
-  external-tool judgments.
+  measurement denominators, complete artifact repetition and external judgment status.
 - [`docs/conformance-suite.md`](docs/conformance-suite.md) — independent
   artifact checks, separated from reference-implementation byte regressions.
 - [`docs/normalization-rules.md`](docs/normalization-rules.md) —
@@ -198,10 +218,10 @@ different triggers, and a single commit rarely bumps more than one:
 
 | System | Example | Changes when |
 |---|---|---|
-| Profile / spec | `J-LEGAL-OKF/0.5.0-draft` | the normative profile is revised |
+| Profile / spec | `J-LEGAL-OKF/0.6.0-draft` | the normative profile is revised |
 | git tag (SemVer) | `v0.1.0-draft.1` | a release is cut |
 | Python package (PEP 440) | `0.1.0.dev1` | a distribution is built |
-| wire schema id | `jori-corpus/v4`, `jori-manifest/v5`, `jlegal-okf-bundle/v3`, `jlegal-relations/v1` | an on-wire contract changes |
+| wire schema id | `jori-corpus/v4`, `jori-manifest/v5`, `jlegal-okf-bundle/v4`, `jlegal-relations/v1` | an on-wire contract changes |
 
 `jlegal --version` and `python -m jlegal_okf --version` print the Python
 package version together with the profile version, since confusing the two

@@ -2,10 +2,15 @@
 
 ## Status and scope
 
+This is a historical record for profiles through 0.5.0-draft and
+`jlegal-okf-bundle/v3`. The current export follows the
+[OKF v0.3 mapping](okf-v0.3-mapping.md). Code citations name the functions
+that produced these fields; their current output uses the v0.3 form.
+
 This document maps the OKF v0.2 standard frontmatter keys and the `jlegal`
 extension block to the canonical corpus fields that produce them, and states
 the trust boundary a consumer of the exported bundle is left with. It
-describes the exporter's actual output
+describes the exporter's output at that time
 (`src/jlegal_okf/legal_okf.py` `export_okf()`), verified by compiling
 [`examples/synthetic_egov_law.xml`](../examples/synthetic_egov_law.xml)
 through `jlegal compile --adapter egov_xml` and `jlegal export-okf` into a
@@ -14,7 +19,7 @@ scratch directory and reading the generated `source/*.md` and
 exporter source alone. The original mapping observation used profile 0.2.0-draft.
 The same field structure is retained under
 [0.3.0-draft](jlegal-okf-profile-0.3.0-draft.md),
-[0.4.0-draft](jlegal-okf-profile-0.4.0-draft.md) and the development
+[0.4.0-draft](jlegal-okf-profile-0.4.0-draft.md) and
 [0.5.0-draft](jlegal-okf-profile-0.5.0-draft.md#supported-version-tuple).
 The literals below describe the 0.5.0-draft reference recipe. Profile
 0.4.0-draft introduced `derived/relations.json`, a JSON file that is not an OKF
@@ -49,7 +54,7 @@ representable in the OKF standard shape above — lives. Both layers carry
 e-Gov acquisition record, `rights` field always `null` —
 `docs/known-limitations.md` §3), `conversion` (the fixed
 `name`/`version`/`profile` triple carried unchanged from
-`src/jlegal_okf/pipeline.py` `JLEGAL_CONVERTER` — under the active tuple this is
+`src/jlegal_okf/pipeline.py` `JLEGAL_CONVERTER` — under 0.5.0-draft this was
 `{"name": "JORI Engine", "version": "0.3.0-draft", "profile": "J-LEGAL-OKF/0.5.0-draft"}`),
 and `converted_at`.
 

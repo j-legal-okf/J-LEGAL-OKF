@@ -8,8 +8,8 @@ status: draft
 sources:
   - resource: ../README.md
     title: README.md
-    last_modified: 2026-12-15
-    sha256: "1409e0a507914313f3d4ac46e001318c3178aa2ad2432c292daaa5ba70c2bed5"
+    last_modified: 2026-12-22
+    sha256: "b6ccdd4c2bee463127f7cb2fc47cdfe82916103b7358396f2c3100ea023a4616"
   - resource: ../ARCHITECTURE_BOUNDARY.md
     title: ARCHITECTURE_BOUNDARY.md
     last_modified: 2026-10-09
@@ -30,17 +30,21 @@ sources:
     title: J-LEGAL-OKF Profile 0.5.0-draft
     last_modified: 2026-12-15
     sha256: "f59eb1d783e42c05e7ae5dcbf697a02a569e0592e736f18346e479f9cc566a0b"
+  - resource: ../docs/jlegal-okf-profile-0.6.0-draft.md
+    title: J-LEGAL-OKF Profile 0.6.0-draft
+    last_modified: 2026-12-22
+    sha256: "0c57bfccfa9ed2c48b9beafc37243f7cf6f45c95f1fa5ee59b69ea6fc8b1b354"
   - resource: ../docs/oss-release/scope-inventory.md
     title: Public scope inventory
-    last_modified: 2026-12-15
-    sha256: "469c991395fe70d08f0cb1f285f88c3a658030607d036b1c8a2058caba542b54"
+    last_modified: 2026-12-22
+    sha256: "77af7992e7e76d185c93d5910364489d9285dff2a8e2be2b1c9381054085bec5"
   - resource: ../CHANGELOG.md
     title: CHANGELOG.md
-    last_modified: 2026-12-15
-    sha256: "c134265300428583475e09726e00441bc8456eaacc85f28e21f83caec071bc27"
+    last_modified: 2026-12-23
+    sha256: "88731e601f6139569e8c068bb1b3a163a4e1d12dd84ec04995053cad04063255"
 generated:
-  by: openai/gpt-6.3-astra
-  at: 2026-12-15T20:31:39+09:00
+  by: anthropic/claude-opus-5-6
+  at: 2026-12-23T20:50:00+09:00
 verified: []
 stale_after: 2027-03-08
 ---
@@ -61,7 +65,7 @@ JORI Engine はこの公開コアの参照実装であり、`jlegal_okf` パッ�
 を提供する。
 
 成功条件は、公開された入力・仕様・コード・合成fixtureだけで、正準コーパス、manifest、
-検証診断、OKF v0.2-shaped exportを第三者が再現・検証できることである。
+検証診断、OKF v0.3形式の法令バンドルを第三者が再現・検証できることである。
 
 # スコープ境界
 
@@ -70,7 +74,7 @@ JORI Engine はこの公開コアの参照実装であり、`jlegal_okf` パッ�
 - 保存済みのe-Gov国法令XMLから `jori-corpus/v4` への変換と、明示的に呼び出す取得コマンド `jlegal fetch`
 - 汎用のJSON・XML・XHTMLから `jori-corpus/v3` への変換
 - 両形式に共通する決定論的ID・hash・manifest処理、crosswalkのシリアライズ、retrieval projection、validator診断
-- 検証済みのe-Govコーパスに限った、OKF v0.2に形を合わせたバンドルの出力と検証
+- 検証済みのe-Govコーパスに限った、OKF v0.3に対応したバンドルの出力と検証
 - 定義語と条文参照の派生索引（`derived/relations.json`）。固定の規則で原典XMLから抽出し、規則はまだ暫定
 - 公開コアの成果物を参照実装から独立に検査する適合性検査（公式OKF仕様への適合は主張しない）と、データを取得しないオフラインの計測コマンド
 - `jlegal` CLI、合成fixture、offline回帰テスト
@@ -90,7 +94,7 @@ J-LEGAL-OKFは非公式のプロジェクトであり、政府・e-Gov・OKFの�
 公開入力をadapterで読み込み、正準モデルへ決定論的に変換する。corpusとmanifestは
 入力hash・構造・変換証跡を保持し、validatorは安定した診断として不正な入力を
 fail-closedで報告する。exporterはsource、canonical、derivedの層を分離した
-OKF v0.2-shaped bundleを生成する。
+OKF v0.3形式の法令バンドルを生成する。
 
 この開発版では、附則の条にある項のうち、規範が認める箇条書き（`List`）を含む項に、
 階層・列・文の境界を `@lists-v1` として記録する。付録の様式（`AppdxStyle`）には、
@@ -108,7 +112,7 @@ OKF v0.2-shaped bundleを生成する。
 同梱の原典と正準ノードから作り直し、一致を確かめる。索引の各記録は正準ノードと原典上の
 位置に結び付く。附則の箇条書き、付録の本文、図の参照値は抽出対象外である。
 索引は法解釈を行わず、他法令の引用がどの法令・どの版を指すかは決めない。
-0.5.0-draft は [0.4.0-draft の Ruleset](../docs/jlegal-okf-profile-0.4.0-draft.md#ruleset)
+0.6.0-draft は [0.4.0-draft の Ruleset](../docs/jlegal-okf-profile-0.4.0-draft.md#ruleset)
 の暫定規則 `1-dev` を引き継ぐ。規則の確定時には暫定版の索引を受け付けなくする予定で、
 その場合は原典XMLから索引を作り直す必要がある。
 
@@ -132,7 +136,7 @@ OKF v0.2-shaped bundleを生成する。
 | 知りたいこと | 正本 |
 |---|---|
 | 公開コアの利用手順とoffline例 | [README.md](../README.md) |
-| 開発版の規範プロファイルと、0.4.0-draft を通じて 0.3.0-draft・0.2.0-draft から引き継ぐ規定の範囲 | [0.5.0-draft](../docs/jlegal-okf-profile-0.5.0-draft.md) |
+| 開発版の規範プロファイルと、0.5.0-draft 以前から引き継ぐ規定の範囲 | [0.6.0-draft](../docs/jlegal-okf-profile-0.6.0-draft.md) |
 | 公開／非公開の判定原則 | [ARCHITECTURE_BOUNDARY.md](../ARCHITECTURE_BOUNDARY.md) |
 | 移植対象と除外対象 | [docs/oss-release/scope-inventory.md](../docs/oss-release/scope-inventory.md) |
 | 変更履歴 | [CHANGELOG.md](../CHANGELOG.md) |

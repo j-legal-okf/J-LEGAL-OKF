@@ -191,7 +191,8 @@ This project references the following as normative external documents:
 
 - the e-Gov XML schema documentation;
 - the e-Gov Law API v2; and
-- the Open Knowledge Format v0.2 specification.
+- the Open Knowledge Format v0.3 specification. Profiles through 0.5.0-draft
+  referenced v0.2.
 
 Referencing them does not incorporate their text into this repository, and
 does not imply their endorsement of this project.
@@ -344,8 +345,9 @@ material derived from it:
   applying. What this project did not verify is whether `laws.e-gov.go.jp`
   publishes a 重要情報 of its own with different examples; its terms page
   renders client-side and its text was not retrieved.
-- Treat this project's canonicalisation (`jori-corpus/v2` compilation) and
-  its OKF v0.2 projection as "editing/processing" (編集・加工) in PDL1.0's
+- Treat this project's canonicalisation (`jori-corpus/v4` compilation for
+  national law) and
+  its OKF v0.3 projection as "editing/processing" (編集・加工) in PDL1.0's
   sense, and separately state that the content was processed and by which
   party, distinct from the source attribution, per PDL1.0 §1.1. The 重要情報
   override applies here too: §1.1 directs you to a 重要情報 document's

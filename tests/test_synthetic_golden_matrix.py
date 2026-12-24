@@ -17,7 +17,7 @@ from jlegal_okf.validation import collect_diagnostics
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "examples/fixtures/synthetic_egov_structure_matrix.xml"
-GOLDEN = ROOT / "examples/fixtures/synthetic_egov_structure_matrix.profile-0.5.0-draft.golden.json"
+GOLDEN = ROOT / "examples/fixtures/synthetic_egov_structure_matrix.profile-0.6.0-draft.golden.json"
 PREVIOUS = ROOT / "examples/fixtures/synthetic_egov_structure_matrix.profile-0.4.0-draft.golden.json"
 CATALOG_DIR = ROOT / "examples/conformance"
 FIXTURE_LAW_ID = "SyntheticStructureMatrix001"
@@ -170,7 +170,7 @@ def test_structure_matrix_matches_fixed_golden_and_replays_from_bundle(tmp_path:
     assert manifest["adapter_version"] == "3"
     assert manifest["conversion"] == {
         "name": "JORI Engine",
-        "profile": "J-LEGAL-OKF/0.5.0-draft",
+        "profile": "J-LEGAL-OKF/0.6.0-draft",
         "version": "0.3.0-draft",
     }
     assert manifest["acquisition"]["schema"] == "jlegal-egov-acquisition/v1"
@@ -394,6 +394,10 @@ def test_appendix_same_number_same_parent_uses_source_tag_identity() -> None:
 
 def test_historical_profile_golden_and_catalog_remain_immutable() -> None:
     protected = {
+        "docs/jlegal-okf-profile-0.5.0-draft.md": "f59eb1d783e42c05e7ae5dcbf697a02a569e0592e736f18346e479f9cc566a0b",
+        "examples/fixtures/synthetic_egov_structure_matrix.profile-0.5.0-draft.golden.json": "5801679e55b69b6c43f464f52bd9b2767361dcfc7ef15fb108f77fcdcf0b374a",
+        "examples/conformance/requirements-profile-0.5.0-draft.json": "6eafb1f47e3835cea97d27b83baaa5fc9c676f3a078a99e96703185dedd543d7",
+        "examples/conformance/cases-profile-0.5.0-draft.json": "b8c4567a0a495a780e9d78f879646539c339d1142b62d0262e6fb95ef233d205",
         "docs/jlegal-okf-profile-0.2.0-draft.md": "de602a7f68995771c693d58002c4266d712fb0066b0de0b753621891132454bd",
         "examples/fixtures/synthetic_egov_structure_matrix.golden.json": "f81510c43c31c1fe8d6f2ac1218a0b5c8a653823ce3330835aa7a7c6c3ecf5ba",
         "examples/conformance/cases-profile-0.2.0-draft.json": "946668853953814e3ccf73eef3d83cbe26df7691c6b43d7323bdc1c74279b08e",
@@ -417,7 +421,7 @@ def test_historical_profile_golden_and_catalog_remain_immutable() -> None:
             case.pop("jori_sha256", None)
     assert catalogs[0] == catalogs[1] == catalogs[2]
     current = json.loads((CATALOG_DIR / "cases.json").read_bytes())
-    assert current["requirements"] == "requirements-profile-0.5.0-draft.json"
+    assert current["requirements"] == "requirements-profile-0.6.0-draft.json"
     current["requirements"] = "requirements.json"
     assert len(current["cases"]) == 8
     added = current["cases"].pop(5)

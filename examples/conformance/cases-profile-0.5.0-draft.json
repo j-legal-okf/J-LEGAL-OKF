@@ -1,0 +1,178 @@
+{
+  "schema": "jlegal-conformance-catalog/v1",
+  "requirements": "requirements-profile-0.5.0-draft.json",
+  "cases": [
+    {
+      "id": "matrix",
+      "method": "artifact",
+      "source": "sources/matrix.xml",
+      "source_sha256": "c7018e5dc6546ccf3534d11d78e8bc613f14ab4b0cea81082679c4a4a7fcf8d0",
+      "official_law_id": "SyntheticStructureMatrix001",
+      "corpus_id": "synthetic-egov-structure-matrix",
+      "converted_at": "2026-08-09T00:00:00Z",
+      "expected": "expected/matrix.json",
+      "expected_sha256": "43e0859d509865ef0f0e0d82506688b09f01ebd9140bc68a04f39d64ac126e62",
+      "coverage": [
+        "missing_article_numbers",
+        "deleted_article",
+        "branch_article",
+        "implicit_first_paragraph",
+        "iroha_subitems",
+        "supplementary_provision",
+        "appendix_table",
+        "table_structure",
+        "appendix_style",
+        "multiple_effective_dates",
+        "transitional_measure",
+        "reference_sentence",
+        "incorporation_sentence",
+        "read_as_sentence",
+        "delegation_sentence",
+        "amendment_supplementary_provision"
+      ],
+      "jori_sha256": {
+        "canonical/corpus.jsonl": "9108578e0ad812804ab786b0e3d5d8c21e8f719cabb0f239756d4a89befa27c9",
+        "canonical/crosswalk.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "canonical/projection.jsonl": "27c487ddc8494ff97fb7d5c82a38392380323273f2164686b02c64dbea660cb4",
+        "canonical/manifest.json": "6a712724a09ad6a1b8ccc99ea78011f729d9718bcfb6d890d66d3cd956272e29"
+      }
+    },
+    {
+      "id": "edges",
+      "method": "artifact",
+      "source": "sources/edges.xml",
+      "source_sha256": "06daec7ff305b72b8743a61cb59fe88afef6da87e85d5f93d25ef4438698aec3",
+      "official_law_id": "SyntheticStructureMatrix001",
+      "corpus_id": "synthetic-egov-structure-matrix",
+      "converted_at": "2026-08-09T00:00:00Z",
+      "expected": "expected/edges.json",
+      "expected_sha256": "e0876c53af9032dc4ca0c28d07feda8912459949f87785660b605c2eed8b6afe",
+      "jori_sha256": {
+        "canonical/corpus.jsonl": "3ca40ec9d23cbec61fa4a53321437f5f82213e20a207c369befea585923fc11a",
+        "canonical/crosswalk.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "canonical/projection.jsonl": "138b48ea2a2b07d140314540225c14573081142cd232b77617fc85a7ef2f9294",
+        "canonical/manifest.json": "d015b2a6ef57bb95fe964de8a5473c07a6fd6912f62e5384f2dcc87f2305fe6d"
+      }
+    },
+    {
+      "id": "appendix-alone",
+      "method": "artifact",
+      "source": "sources/appendix-alone.xml",
+      "source_sha256": "804647ff9769f0d99160f86ddae2b24e0e2f44554bf33ca4472ec9f5527570a0",
+      "official_law_id": "SyntheticStructureMatrix001",
+      "corpus_id": "synthetic-egov-structure-matrix",
+      "converted_at": "2026-08-09T00:00:00Z",
+      "expected": "expected/appendix-alone.json",
+      "expected_sha256": "ecff97bab7aa083526d4f98d1431c2cb495a8dfb4eec9faa7fbfe6e690845ddc",
+      "jori_sha256": {
+        "canonical/corpus.jsonl": "1efbc03aea94b4d7d8e2181b9a4abdcd0caf42899c2315231db6f4b0e962c851",
+        "canonical/crosswalk.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "canonical/projection.jsonl": "046e7c46c620e58441dc2c1e9866c9eaa8b3cff286cc4aa440a4138ebcf56de2",
+        "canonical/manifest.json": "6045116804b7e703c96e1d7db8375123a399508927c3f213f6b8b49035dfcdb3"
+      }
+    },
+    {
+      "id": "relocated",
+      "method": "artifact",
+      "source": "sources/matrix.xml",
+      "source_sha256": "c7018e5dc6546ccf3534d11d78e8bc613f14ab4b0cea81082679c4a4a7fcf8d0",
+      "official_law_id": "SyntheticStructureMatrix001",
+      "corpus_id": "synthetic-egov-structure-matrix",
+      "converted_at": "2026-08-09T00:00:00Z",
+      "expected": "expected/matrix.json",
+      "expected_sha256": "43e0859d509865ef0f0e0d82506688b09f01ebd9140bc68a04f39d64ac126e62",
+      "jori_sha256": {
+        "canonical/corpus.jsonl": "9108578e0ad812804ab786b0e3d5d8c21e8f719cabb0f239756d4a89befa27c9",
+        "canonical/crosswalk.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "canonical/projection.jsonl": "27c487ddc8494ff97fb7d5c82a38392380323273f2164686b02c64dbea660cb4",
+        "canonical/manifest.json": "6a712724a09ad6a1b8ccc99ea78011f729d9718bcfb6d890d66d3cd956272e29"
+      }
+    },
+    {
+      "id": "different-time",
+      "method": "artifact",
+      "source": "sources/matrix.xml",
+      "source_sha256": "c7018e5dc6546ccf3534d11d78e8bc613f14ab4b0cea81082679c4a4a7fcf8d0",
+      "official_law_id": "SyntheticStructureMatrix001",
+      "corpus_id": "synthetic-egov-structure-matrix",
+      "converted_at": "2026-08-10T00:00:00Z",
+      "expected": "expected/matrix.json",
+      "expected_sha256": "43e0859d509865ef0f0e0d82506688b09f01ebd9140bc68a04f39d64ac126e62",
+      "jori_sha256": {
+        "canonical/corpus.jsonl": "9108578e0ad812804ab786b0e3d5d8c21e8f719cabb0f239756d4a89befa27c9",
+        "canonical/crosswalk.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "canonical/projection.jsonl": "27c487ddc8494ff97fb7d5c82a38392380323273f2164686b02c64dbea660cb4",
+        "canonical/manifest.json": "3d13fb69d0e51530f53f1ffe61cb20bba70873d773a469d0deede5f2e3ac5c99"
+      }
+    },
+    {
+      "id": "list-style",
+      "method": "artifact",
+      "source": "sources/list-style.xml",
+      "source_sha256": "ec4e5302923e73e7cc8c4a227124789bfb244cb4cee320fff1184af15e9f1ed4",
+      "official_law_id": "SyntheticSkyLog001",
+      "corpus_id": "synthetic-sky-log",
+      "converted_at": "2026-08-09T00:00:00Z",
+      "expected": "expected/list-style.json",
+      "expected_sha256": "bce2fbc123c73573518244bc16cb39d751692a2255d18bf29f3db6cb1b593a39",
+      "coverage": [
+        "JLEGAL-TEXT-PRESERVE-2",
+        "JLEGAL-ATTR-LISTS-1",
+        "JLEGAL-ATTR-FIGURES-1"
+      ],
+      "jori_sha256": {
+        "canonical/corpus.jsonl": "f86383c472b696f5804a6d643bd06603f2b856fe6ea5ba5819e0def37eb315fc",
+        "canonical/crosswalk.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "canonical/projection.jsonl": "c30d75ed90429ca01351a9de77df7ae431ed0a1148ebe5fbf572b62e4697969d",
+        "canonical/manifest.json": "fb2e2e28c5f219fd6a088c8fac4470fdb6cedaab53c8b39a671a2423ffd4011e"
+      }
+    },
+    {
+      "id": "tampered-source",
+      "method": "source_tamper",
+      "source": "sources/matrix.xml",
+      "source_sha256": "c7018e5dc6546ccf3534d11d78e8bc613f14ab4b0cea81082679c4a4a7fcf8d0",
+      "official_law_id": "SyntheticStructureMatrix001",
+      "corpus_id": "synthetic-egov-structure-matrix",
+      "converted_at": "2026-08-09T00:00:00Z",
+      "expected": "expected/matrix.json",
+      "expected_sha256": "43e0859d509865ef0f0e0d82506688b09f01ebd9140bc68a04f39d64ac126e62"
+    },
+    {
+      "id": "new-provision",
+      "method": "rejection",
+      "source": "sources/new-provision.xml",
+      "source_sha256": "7c1c96099b661dc01d46f0bb30b5d37da1988dee67ed1189ee257a9c72eda56b",
+      "official_law_id": "SyntheticStructureMatrix001",
+      "corpus_id": "synthetic-egov-structure-matrix",
+      "converted_at": "2026-08-09T00:00:00Z",
+      "diagnostic": "EGOV_XML_UNSUPPORTED_STRUCTURE:NewProvision"
+    }
+  ],
+  "relations": [
+    {
+      "id": "path-independent-bytes",
+      "method": "identical_bundle",
+      "left": "matrix",
+      "right": "relocated"
+    },
+    {
+      "id": "time-independent-versions",
+      "method": "same_versions",
+      "left": "matrix",
+      "right": "different-time"
+    },
+    {
+      "id": "appendix-sibling-stability",
+      "method": "same_node_ids",
+      "left": "matrix",
+      "right": "appendix-alone"
+    },
+    {
+      "id": "text-date-independent-node-ids",
+      "method": "same_node_ids",
+      "left": "matrix",
+      "right": "edges"
+    }
+  ]
+}

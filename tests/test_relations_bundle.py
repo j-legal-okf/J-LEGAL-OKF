@@ -365,14 +365,14 @@ def test_export_refuses_unusable_source_without_publishing(tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize("rights,schema", [(None, "jori-manifest/v5"), (RIGHTS, "jori-manifest/v6")])
-def test_v3_bundle_preserves_canonical_schema_and_rights(tmp_path, rights, schema):
+def test_v4_bundle_preserves_canonical_schema_and_rights(tmp_path, rights, schema):
     source, compiled = _compile(tmp_path, rights=rights)
     result = _export(tmp_path, source, compiled)
     bundle = Path(result["bundle"])
     canonical = _json(bundle / "canonical/manifest.json")
     manifest = _json(bundle / "manifest.json")
     assert canonical["schema"] == schema
-    assert manifest["schema"] == "jlegal-okf-bundle/v3"
+    assert manifest["schema"] == "jlegal-okf-bundle/v4"
     assert ("rights" in manifest) == (rights is not None)
     if rights is not None:
         assert manifest["rights"] == canonical["rights"] == rights
@@ -440,7 +440,7 @@ def test_default_validation_opens_embedded_xml_once(bundle, monkeypatch):
 
 
 def test_profile_literals_agree():
-    assert legal_okf.PROFILE == pipeline.JLEGAL_PROFILE == egov.EGOV_ADMISSION_PROFILE == conformance.PROFILE == "J-LEGAL-OKF/0.5.0-draft"
+    assert legal_okf.PROFILE == pipeline.JLEGAL_PROFILE == egov.EGOV_ADMISSION_PROFILE == conformance.PROFILE == "J-LEGAL-OKF/0.6.0-draft"
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux resource-limit contract")

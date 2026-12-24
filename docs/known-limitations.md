@@ -5,7 +5,7 @@
 This document collects, in one place, the known limitations and fail-closed
 behaviors that were previously scattered across
 [`README.md`](../README.md), [`SECURITY.md`](../SECURITY.md), and the
-development [0.5.0-draft profile](jlegal-okf-profile-0.5.0-draft.md)
+development [0.6.0-draft profile](jlegal-okf-profile-0.6.0-draft.md)
 and the [earlier provisions](jlegal-okf-profile-0.4.0-draft.md) it incorporates.
 It does not introduce new facts — every statement below is transcribed or
 summarized from the reference implementation (`src/jlegal_okf/`) or from
@@ -133,7 +133,7 @@ must treat source as text, without executing HTML or instructions.
 Old profile/corpus/recipe tuples are rejected before reference replay. Preserve
 their original artifacts and pinned historical environment for reproduction;
 recompile original XML to obtain the new tuple. See the
-[development version tuple](jlegal-okf-profile-0.5.0-draft.md#supported-version-tuple)
+[development version tuple](jlegal-okf-profile-0.6.0-draft.md#supported-version-tuple)
 and the [display contract](jlegal-okf-profile-0.3.0-draft.md#complete-source-display-grammar).
 
 XML paths share the bounded reader/parser in `src/jlegal_okf/input_limits.py`
@@ -251,7 +251,7 @@ XML paths share the bounded reader/parser in `src/jlegal_okf/input_limits.py`
   disagreement) and `jlegal export-okf` fails closed with
   `JLEGAL_OKF_SOURCE_REQUIRED` (or `..._MISMATCH`) if `--source` is
   omitted or wrong.
-- **Known limitation — one embedded source per bundle.** Profile 0.5.0-draft
+- **Known limitation — one embedded source per bundle.** Profile 0.6.0-draft
   accepts only `references/source.xml`; the earlier
   `references/source-reference.json` hash ledger is refused
   (`JLEGAL_OKF_RELATIONS_SOURCE_UNSUPPORTED`), because the relations index is

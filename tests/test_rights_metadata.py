@@ -200,17 +200,17 @@ def test_bundle_carries_the_assertion_over_and_validates(tmp_path: Path) -> None
     result = _compile(tmp_path / "corpus", rights=RIGHTS)
     bundle = Path(export_okf(result["corpus"], result["manifest"], tmp_path / "bundle", source=FIXTURE)["bundle"])
     manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["schema"] == "jlegal-okf-bundle/v3"
+    assert manifest["schema"] == "jlegal-okf-bundle/v4"
     assert manifest["rights"] == RIGHTS
     assert validate_okf(bundle)["valid"] is True
     assert validate_okf(bundle, verify_source=True)["source_reverified"] is True
 
 
-def test_a_bundle_without_an_assertion_uses_v3_without_rights(tmp_path: Path) -> None:
+def test_a_bundle_without_an_assertion_uses_v4_without_rights(tmp_path: Path) -> None:
     result = _compile(tmp_path / "corpus")
     bundle = Path(export_okf(result["corpus"], result["manifest"], tmp_path / "bundle", source=FIXTURE)["bundle"])
     manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["schema"] == "jlegal-okf-bundle/v3"
+    assert manifest["schema"] == "jlegal-okf-bundle/v4"
     assert "rights" not in manifest
     assert validate_okf(bundle)["valid"] is True
 

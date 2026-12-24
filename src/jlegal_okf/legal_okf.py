@@ -2,7 +2,7 @@
 
 The generated legal bundle is deliberately separate from the repository's own
 ``okf/`` project-knowledge bundle.  It projects a verified ``jori-corpus/v4``
-artifact into an official OKF v0.2-shaped bundle without changing canonical
+artifact into an OKF v0.3 bundle without changing canonical
 source text or introducing AI-derived legal assertions.
 """
 
@@ -11,8 +11,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
+from pathlib import Path
 import shutil
 import stat
 import tempfile
@@ -25,16 +25,17 @@ from .egov import EgovAdmission, MAX_EGOV_XML_BYTES, admit_egov_xml_bytes
 from .errors import AdapterError, JLegalError
 from .input_limits import read_xml_bytes
 from .model import LegalNode, NodeKind, canonical_json, text_sha256
+from .okf_format import CoreDumper, split_document
 from .pipeline import JLEGAL_CONVERTER, JLEGAL_PROFILE, _MANIFEST_SCHEMA, _MANIFEST_SCHEMA_RIGHTS, _atomic_bytes, _recorded_rights, read_crosswalk, read_jsonl, verify_manifest
 from .relations_index import RULESET, RULESET_PROVISIONAL, RelationsError, build_relations, parse_relations, relations_bytes
 from .validation import validate_corpus
 
 
 PROFILE = JLEGAL_PROFILE
-BUNDLE_SCHEMA = "jlegal-okf-bundle/v3"
-EXPORTER = "jlegal-okf-exporter/0.4.0-draft"
+BUNDLE_SCHEMA = "jlegal-okf-bundle/v4"
+EXPORTER = "jlegal-okf-exporter/0.5.0-draft"
 _MANIFEST = "manifest.json"
-_SOURCE_STANDARD_FIELDS = {"type", "title", "description", "resource", "sources", "generated", "verified", "status", "jlegal"}
+_SOURCE_STANDARD_FIELDS = {"type", "title", "description", "resource", "sources", "generated", "verified", "status", "x-jlegal-metadata"}
 _SOURCE_JLEGAL_FIELDS = {"profile", "layer", "law_id", "node_id", "version_id", "parent_id", "kind", "locator", "ordinal", "branch", "content_sha256", "source", "temporal", "attributes", "acquisition", "conversion", "converted_at"}
 _DERIVED_BODY = (
     "# Boundary\n\nThis bundle contains no model-generated legal interpretation, summary, or advice.\n\n"
@@ -56,19 +57,8 @@ def _require_egov_profile_corpus(manifest: dict[str, Any], nodes: list[LegalNode
         raise LegalOKFError("JLEGAL_OKF_ACQUISITION")
 
 
-class _FrontmatterDumper(yaml.SafeDumper):
-    """Escape Unicode line breaks that YAML can otherwise fold or normalize."""
-
-    def string(self, value: str) -> yaml.ScalarNode:
-        style = '"' if any(ch in value for ch in "\x85\u2028\u2029") else None
-        return self.represent_scalar("tag:yaml.org,2002:str", value, style=style)
-
-
-_FrontmatterDumper.add_representer(str, _FrontmatterDumper.string)
-
-
 def _yaml(value: dict[str, Any]) -> str:
-    return yaml.dump(value, Dumper=_FrontmatterDumper, allow_unicode=True, default_flow_style=False,
+    return yaml.dump(value, Dumper=CoreDumper, allow_unicode=True, default_flow_style=False,
                      sort_keys=False, width=1_000_000).removesuffix("...\n")
 
 
@@ -78,24 +68,19 @@ def _concept(frontmatter: dict[str, Any], body: str) -> bytes:
 
 def _parse_concept(path: Path) -> tuple[dict[str, Any], str]:
     try:
-        raw = path.read_bytes().decode("utf-8")
+        return split_document(path.read_bytes().decode("utf-8"))
     except OSError as exc:
         raise LegalOKFError(f"JLEGAL_OKF_CONCEPT_READ:{path}") from exc
-    match = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", raw, re.DOTALL)
-    if match is None:
-        raise LegalOKFError(f"JLEGAL_OKF_FRONTMATTER:{path}")
-    yaml_text, tail = match.group(1), raw[match.end():]
-    try:
-        value = yaml.safe_load(yaml_text)
-    except yaml.YAMLError as exc:
+    except (yaml.YAMLError, ValueError, OverflowError, RecursionError) as exc:
         raise LegalOKFError(f"JLEGAL_OKF_FRONTMATTER:{path}") from exc
-    if type(value) is not dict:
-        raise LegalOKFError(f"JLEGAL_OKF_FRONTMATTER:{path}")
-    # Remove at most one optional separator line. CR/CRLF inside the body are
-    # character data; neither universal-newline decoding nor strip is allowed.
-    if tail.startswith("\r\n"):
-        return value, tail[2:]
-    return value, tail[1:] if tail.startswith("\n") else tail
+
+
+def _same_fields(actual: dict, expected: dict) -> bool:
+    # Ordinary Python equality considers true and 1 equal.
+    try:
+        return canonical_json(actual) == canonical_json(expected)
+    except (TypeError, ValueError):
+        return False
 
 
 def _json(path: Path, code: str) -> dict[str, Any]:
@@ -216,10 +201,10 @@ def _source_frontmatter(node: LegalNode, source_resource: str, acquisition: dict
             {"id": "canonical-corpus", "resource": "/canonical/corpus.jsonl", "title": "Canonical JORI corpus"},
             {"id": "official-source", "resource": source_resource, "title": "Immutable source XML reference"},
         ],
-        "generated": {"by": EXPORTER},
+        "generated": {"by": EXPORTER, "at": converted_at},
         "verified": [],
         "status": "draft",
-        "jlegal": {
+        "x-jlegal-metadata": {
             "profile": PROFILE,
             "layer": "source",
             "law_id": node.law_id,
@@ -258,10 +243,10 @@ def _derived_frontmatter(nodes: list[LegalNode], source_resource: str, acquisiti
             {"id": "canonical-corpus", "resource": "/canonical/corpus.jsonl", "title": "Canonical JORI corpus"},
             {"id": "official-source", "resource": source_resource, "title": "Immutable source XML reference"},
         ],
-        "generated": {"by": EXPORTER},
+        "generated": {"by": EXPORTER, "at": converted_at},
         "verified": [],
         "status": "draft",
-        "jlegal": {"profile": PROFILE, "layer": "derived", "source_version_ids": [], "content_policy": "none-generated", "acquisition": acquisition, "conversion": conversion, "converted_at": converted_at},
+        "x-jlegal-metadata": {"profile": PROFILE, "layer": "derived", "source_version_ids": [], "content_policy": "none-generated", "acquisition": acquisition, "conversion": conversion, "converted_at": converted_at},
     }
 
 
@@ -285,13 +270,26 @@ def _bundle_manifest(root: Path, corpus_sha: str, input_manifest_sha: str, right
     return value
 
 
+def _index_label(node: LegalNode) -> str:
+    """Keep the link intact and every character of the display text readable.
+
+    Escape what can end or replace a label. A line break becomes a character
+    reference, so that the entry stays on one line without losing it.
+    """
+    label = re.sub(r"[\\\[\]`<&]", r"\\\g<0>", node.heading or node.label or node.locator)
+    return label.replace("\r", "&#13;").replace("\n", "&#10;")
+
+
 def _index_content(nodes: list[LegalNode], source_resource: str) -> str:
     links = "\n".join(
-        f"- [{node.heading or node.label or node.locator}](source/{node.version_id}.md) — {node.kind.value}"
+        f"- [{_index_label(node)}](source/{node.version_id}.md) — {node.kind.value}"
         for node in sorted(nodes, key=lambda value: (value.node_id, value.version_id))
     )
     return (
-        "---\nokf_version: \"0.2\"\n---\n\n# J-LEGAL-OKF legal knowledge bundle\n\n"
+        '---\nokf_version: "0.3"\n'
+        "title: J-LEGAL-OKF Legal Knowledge Bundle\n"
+        "description: A source-preserving Japanese national-law bundle for provision lookup and source verification.\n"
+        "---\n\n# J-LEGAL-OKF legal knowledge bundle\n\n"
         f"Profile: `{PROFILE}`. Canonical source, structure, and derived knowledge are separated.\n\n"
         "# References\n\n"
         f"- [Immutable source reference]({source_resource.lstrip('/')})\n"
@@ -333,8 +331,22 @@ def export_okf(corpus: str | Path, manifest: str | Path, out_dir: str | Path, *,
     converted_at = input_manifest["converted_at"]
     if not nodes:
         raise LegalOKFError("JLEGAL_OKF_CORPUS_EMPTY")
-    destination = Path(out_dir).resolve()
-    if destination.exists():
+    # Links above the bundle are followed. The final name must be vacant, even
+    # of a dangling link, or the result could not be validated at that path.
+    requested = Path(out_dir).absolute()
+    # The system resolves "x/.." only if x exists. Resolving it by name would
+    # report success at a path that the caller cannot open.
+    if ".." in requested.parts and not requested.parent.is_dir():
+        raise LegalOKFError(f"JLEGAL_OKF_OUTPUT_PARENT: {requested}")
+    # Resolve only the existing prefix. A non-strict resolve can silently
+    # erase a missing step inside a symlink target such as "missing/..".
+    ancestor = requested.parent
+    while not os.path.lexists(ancestor) and ancestor != ancestor.parent:
+        ancestor = ancestor.parent
+    if not ancestor.is_dir():
+        raise LegalOKFError(f"JLEGAL_OKF_OUTPUT_PARENT: {requested}")
+    destination = ancestor.resolve(strict=True) / requested.relative_to(ancestor)
+    if os.path.lexists(destination):
         raise LegalOKFError(f"JLEGAL_OKF_OUTPUT_EXISTS_REFUSED: {destination}")
     destination.parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=destination.name + ".stage.", dir=destination.parent))
@@ -439,10 +451,10 @@ def _validate_relations(root: Path, admission: EgovAdmission, nodes: list[LegalN
 
 def _validate_source_concept(path: Path, node: LegalNode, source_resource: str, acquisition: dict[str, Any], conversion: dict[str, str], converted_at: str) -> None:
     frontmatter, body = _parse_concept(path)
-    extension = frontmatter.get("jlegal")
+    extension = frontmatter.get("x-jlegal-metadata")
     if type(extension) is not dict or set(extension) != _SOURCE_JLEGAL_FIELDS or extension.get("profile") != PROFILE or extension.get("layer") != "source":
         raise LegalOKFError(f"JLEGAL_OKF_SOURCE_EXTENSION:{path.name}")
-    if set(frontmatter) != _SOURCE_STANDARD_FIELDS or frontmatter != _source_frontmatter(node, source_resource, acquisition, conversion, converted_at):
+    if set(frontmatter) != _SOURCE_STANDARD_FIELDS or not _same_fields(frontmatter, _source_frontmatter(node, source_resource, acquisition, conversion, converted_at)):
         raise LegalOKFError(f"JLEGAL_OKF_SOURCE_FIELDS:{path.name}")
     expected = {
         "law_id": node.law_id,
@@ -468,9 +480,9 @@ def _validate_source_concept(path: Path, node: LegalNode, source_resource: str, 
 
 def _validate_derived(root: Path, nodes: list[LegalNode], source_resource: str, acquisition: dict[str, Any], conversion: dict[str, str], converted_at: str) -> None:
     frontmatter, body = _parse_concept(root / "derived" / "knowledge.md")
-    required = {"type", "title", "description", "resource", "sources", "generated", "verified", "status", "jlegal"}
-    extension = frontmatter.get("jlegal")
-    if set(frontmatter) != required or frontmatter != _derived_frontmatter(nodes, source_resource, acquisition, conversion, converted_at) or type(extension) is not dict or extension != {"profile": PROFILE, "layer": "derived", "source_version_ids": [], "content_policy": "none-generated", "acquisition": acquisition, "conversion": conversion, "converted_at": converted_at} or body != _DERIVED_BODY:
+    required = {"type", "title", "description", "resource", "sources", "generated", "verified", "status", "x-jlegal-metadata"}
+    extension = frontmatter.get("x-jlegal-metadata")
+    if set(frontmatter) != required or not _same_fields(frontmatter, _derived_frontmatter(nodes, source_resource, acquisition, conversion, converted_at)) or type(extension) is not dict or extension != {"profile": PROFILE, "layer": "derived", "source_version_ids": [], "content_policy": "none-generated", "acquisition": acquisition, "conversion": conversion, "converted_at": converted_at} or body != _DERIVED_BODY:
         raise LegalOKFError("JLEGAL_OKF_DERIVED")
 
 
@@ -488,6 +500,32 @@ def _expected_output_paths(nodes: list[LegalNode], source_resource: str) -> set[
     }
 
 
+def _preflight_bundle(bundle: Path) -> Path:
+    """Check a stationary tree before reading any bytes, including the manifest.
+
+    The bundle path and everything below it must be real directories and
+    regular files. Links above the bundle are the caller's own location, as
+    for ``export_okf``, and are resolved once.
+    """
+    try:
+        if not stat.S_ISDIR(bundle.lstat().st_mode):
+            raise LegalOKFError("JLEGAL_OKF_BUNDLE_DIR")
+        root = bundle.resolve(strict=True)
+        pending = [root]
+        while pending:
+            for path in pending.pop().iterdir():
+                mode = path.lstat().st_mode
+                if stat.S_ISDIR(mode):
+                    pending.append(path)
+                elif not stat.S_ISREG(mode):
+                    if path.relative_to(root).as_posix() in {"references", "references/source.xml"}:
+                        raise LegalOKFError("JLEGAL_OKF_SOURCE_UNAVAILABLE")
+                    raise LegalOKFError("JLEGAL_OKF_FILE_SET")
+    except OSError as exc:
+        raise LegalOKFError("JLEGAL_OKF_BUNDLE_DIR") from exc
+    return root
+
+
 def validate_okf(bundle: str | Path, *, verify_source: bool = False) -> dict[str, Any]:
     """Verify deterministic OKF shape, canonical links, source fidelity, and hashes.
 
@@ -500,9 +538,7 @@ def validate_okf(bundle: str | Path, *, verify_source: bool = False) -> dict[str
     single-source ``references/source.xml`` snapshot for its relations index.
     The replay re-reads that snapshot outside the normal read-once validation.
     """
-    root = Path(bundle).resolve()
-    if not root.is_dir():
-        raise LegalOKFError("JLEGAL_OKF_BUNDLE_DIR")
+    root = _preflight_bundle(Path(bundle))
     source_raw = _validation_source_bytes(root)
     bundle_manifest = _validate_bundle_manifest(root, source_raw=source_raw)
     canonical = root / "canonical"
