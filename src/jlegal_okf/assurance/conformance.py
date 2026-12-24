@@ -269,6 +269,20 @@ def _closes(line: str, fence: str) -> bool:
     return re.fullmatch(r" {0,3}" + re.escape(fence) + re.escape(fence[0]) + r"*[ \t]*", line) is not None
 
 
+def _item_block(line: str, continuing: bool) -> tuple[bool, str, re.Pattern | None]:
+    """Track the item's active block so only prose can continue without indentation."""
+    opened = _FENCE.match(line)
+    if opened:
+        return False, opened[1], None
+    kinds = _HTML if continuing else [*_HTML, _HTML_TAG]
+    for start, end in kinds:
+        match = start.match(line)
+        if match:
+            rest = line[match.end():]
+            return False, "", None if rest and end.search(rest) else end
+    return continuing or not line.startswith("    "), "", None
+
+
 def _has_heading(text: str) -> bool:
     """§8 asks for a heading above each section, at no particular level.
 
@@ -280,6 +294,14 @@ def _has_heading(text: str) -> bool:
     fence, html_end, paragraph, lazy, content = "", None, False, False, 0
     empty_item = False
     for line in _lines(text):
+        columns = line.expandtabs(4)
+        inside_item = content and columns.startswith(" " * content)
+        if content and (fence or html_end is not None):
+            if inside_item or not line.strip(" \t"):
+                line = columns[content:]
+            else:
+                # An unindented line exits the item and any block it contains.
+                content, fence, html_end = 0, "", None
         if fence:
             if _closes(line, fence):
                 fence = ""
@@ -294,9 +316,9 @@ def _has_heading(text: str) -> bool:
             paragraph = lazy = empty_item = False
             continue
         empty_item = False
-        columns = line.expandtabs(4)
-        if content and len(columns) - len(columns.lstrip(" ")) >= content:
-            paragraph, lazy = False, True
+        if inside_item:
+            paragraph = False
+            lazy, fence, html_end = _item_block(columns[content:], lazy)
             continue
         if re.match(r" {0,3}#{1,6}(?:[ \t]|\Z)", line):
             return True
@@ -324,11 +346,14 @@ def _has_heading(text: str) -> bool:
         # An unindented continuation can still belong to the list paragraph.
         # Preserve its content column until a block interrupts the paragraph.
         if item and not (paragraph and (item[2] is None or item[1] not in (None, "1"))):
-            paragraph, lazy, empty_item = False, item[2] is not None, item[2] is None
+            paragraph, empty_item = False, item[2] is None
             marker = re.match(r" *[^ ]+", columns).end()
             text_at = len(columns) - len(columns[marker:].lstrip(" "))
             # Five or more spaces start indented code one space after the marker.
             content = marker + 1 if empty_item or text_at > marker + 4 else text_at
+            lazy = False
+            if not empty_item:
+                lazy, fence, html_end = _item_block(columns[content:], False)
         elif re.match(r" {0,3}>", line):
             content = 0
             paragraph, lazy = False, True

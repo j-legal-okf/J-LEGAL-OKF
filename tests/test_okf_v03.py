@@ -247,6 +247,14 @@ def test_email_like_text_is_not_an_autolink():
     ("notice\n~~~\na\n~~~\n---\n", False), ("notice\n***\n---\n", False), ("* a\nb\n---\n", False), ("> a\n---\n", False),
     ("1. a\n===\n", False), ("<!--\n\n# A\n-->\n", False), ("<div>\n# A\n</div>\n", False), ("```\n# A\n~~~\n", False),
     ("text\n\n===\n", False), ("    a\n---\n", False),
+    # Unindented text after a non-paragraph block starts outside the item.
+    ("- ~~~\nordinary\n  # Heading", True), ("- ~~~\nordinary\n\n  # Heading", True),
+    ("- <div>\nordinary\n  ## Heading", True), ("- <!--\nordinary\n   # Heading", True),
+    ("- a\n  ~~~\nordinary\n  # Heading", True), ("-     code\nordinary\n  # Heading", True),
+    ("- a\n  b\nordinary\n  # Nested", False),
+    ("- ~~~\n  code\nordinary\n  # Heading", True), ("- <div>\n  text\nordinary\n  # Heading", True),
+    ("- a\n      text\nlazy\n  # Nested", False), ("- a\n  <span>\nlazy\n  # Nested", False),
+    ("- ~~~\n  code\n  ~~~\n  text\nlazy\n  # Nested", False),
     # Text inside a list item, whatever its form, names no section.
     ("- one\n  continuation\nlazy continuation\n  # Nested", False),
     ("- one\nlazy\nmore\n\n  # Nested", False),
